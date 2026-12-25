@@ -8,8 +8,7 @@ const BLEND_SPEEDS: Array[float] = [0.5, 1.0, 2.5, 5.0, 8.0]
 ## Ground covered per second by the blended clips when played at `cps` cycles per second.
 func _foot_speed(speed: float, blend_speed: float, cps: float) -> float:
 	var g: float = Locomotion.run_weight(speed, blend_speed)
-	var stride: float = lerpf(Locomotion.WALK_STRIDE, Locomotion.RUN_STRIDE, g)
-	return Locomotion.move_weight(speed, blend_speed) * stride * cps
+	return Locomotion.move_weight(speed, blend_speed) * Locomotion.stride_at(g) * cps
 
 
 func test_standing_still_is_all_idle() -> void:
@@ -44,6 +43,16 @@ func test_playback_rate_makes_the_feet_cover_the_ground_speed() -> void:
 		for speed: float in [0.2, 0.8, 1.5, 2.75, 5.5, 8.25, 10.0]:
 			var cps: float = Locomotion.cycles_per_second(speed, blend)
 			assert_almost_eq(_foot_speed(speed, blend, cps), speed, 0.001, "%s m/s, blend %s" % [speed, blend])
+
+
+func test_the_measured_strides_start_at_the_walk_and_end_at_the_run() -> void:
+	assert_almost_eq(Locomotion.stride_at(0.0), Locomotion.WALK_STRIDE, 0.01)
+	assert_almost_eq(Locomotion.stride_at(1.0), Locomotion.RUN_STRIDE, 0.01)
+	var last: float = 0.0
+	for i: int in range(101):
+		var stride: float = Locomotion.stride_at(i * 0.01)
+		assert_between(stride - last, 0.0001, 0.08 if i > 0 else 2.0, "no step at %d%%" % i)
+		last = stride
 
 
 func test_standing_still_has_a_finite_playback_rate() -> void:

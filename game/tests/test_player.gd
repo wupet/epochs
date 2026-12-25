@@ -150,36 +150,45 @@ func test_the_character_has_the_three_clips_and_every_track_resolves() -> void:
 
 ## The planted foot must stay still on the ground: relative to the body it moves back at the
 ## ground speed.
-func test_the_feet_do_not_slide_at_any_modifier() -> void:
+func test_the_feet_do_not_slide_at_any_modifier_or_blend() -> void:
 	var model_body: Node3D = player.get_node("Model/Body") as Node3D
 	var skeleton: Skeleton3D = player.get_node(SKELETON) as Skeleton3D
 	var tree: AnimationTree = player.get_node("Model/AnimationTree") as AnimationTree
 	tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
-	var delta: float = 1.0 / 120.0
-	for modifier: float in [0.5, 1.0, 1.5]:
+	# x: speed modifier, y: walk_run_blend_speed. Covers all run, and mixes from light to heavy.
+	for c: Vector2 in [Vector2(0.5, 2.5), Vector2(0.5, 5.0), Vector2(0.5, 8.0), Vector2(1.0, 5.0),
+			Vector2(1.0, 8.0), Vector2(1.5, 5.0), Vector2(1.5, 8.0)]:
+		var modifier: float = c.x
+		tuning.walk_run_blend_speed = c.y
 		stand(Vector3(-6.0, 0.0, 18.0))
 		player.speed_modifier = modifier
 		hold(&"move_forward")
 		await ticks(30)
 		var speed: float = player.ground_speed()
 		assert_almost_eq(speed, 5.0 * modifier, 0.02)
-		# The playback rate is steady now, so step the pose by hand through more than a full cycle.
+		# The playback rate is steady now, so step the pose by hand through one whole cycle.
+		var delta: float = 1.0 / ((tree.get(&"parameters/cadence/scale") as float) * 480.0)
+		var speeds: Array[float] = []
 		for foot: String in ["ball_l", "ball_r"]:
 			var bone: int = skeleton.find_bone(foot)
 			var points: Array[Vector3] = []
 			var lowest: float = INF
-			for i: int in range(200):
+			for i: int in range(481):
 				tree.advance(delta)
 				var at: Vector3 = model_body.basis * skeleton.get_bone_global_pose(bone).origin
 				points.append(at)
 				lowest = minf(lowest, at.y)
-			var speeds: Array[float] = []
 			for i: int in range(points.size() - 1):
 				if maxf(points[i].y, points[i + 1].y) < lowest + 0.02:
 					speeds.append((points[i + 1].z - points[i].z) / delta)
-			speeds.sort()
-			assert_gt(speeds.size(), 3, "%s touches down at %sx" % [foot, modifier])
-			assert_almost_eq(speeds[speeds.size() / 2], speed, speed * 0.15, "%s at %sx" % [foot, modifier])
+		speeds.sort()
+		var label: String = "%sx, blend %s" % [c.x, c.y]
+		assert_gt(speeds.size(), 50, "the feet touch down at %s" % label)
+		var slip: float = 0.0
+		for foot_speed: float in speeds:
+			slip += absf(foot_speed - speed) / speeds.size()
+		assert_almost_eq(speeds[speeds.size() / 2], speed, speed * 0.04, "planted feet at %s" % label)
+		assert_lt(slip, speed * 0.08, "average slip at %s" % label)
 		release_all()
 
 

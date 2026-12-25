@@ -23,7 +23,7 @@ animation = &"Walk"
 use_custom_timeline = true
 timeline_length = 1.0
 stretch_time_scale = true
-start_offset = 0.15
+start_offset = 0.2
 loop_mode = 1
 
 [resource]

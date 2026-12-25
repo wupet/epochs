@@ -19,6 +19,11 @@ const IDLE_CLIP: StringName = &"Idle"
 ## Metres of ground one cycle of each clip covers.
 const WALK_STRIDE: float = WALK_CLIP_SPEED * WALK_CLIP_LENGTH
 const RUN_STRIDE: float = RUN_CLIP_SPEED * RUN_CLIP_LENGTH
+## The same for the two clips mixed, measured the same way through the real animation tree, at run
+## weights 0, 0.1, 0.2 ... 1 (the median over both feet). A straight line between the two clips'
+## strides is up to 12% short in the middle, which would make the feet slide. They hold for the
+## walk's start_offset of 0.2 in locomotion_tree.tres, which lines its footfalls up with the run's.
+const MIXED_STRIDES: Array[float] = [WALK_STRIDE, 1.83, 2.39, 2.95, 3.54, 4.02, 4.42, 4.76, 5.07, 5.43, RUN_STRIDE]
 
 
 ## How much of the pose is moving rather than idle, 0 to 1. Full at the walk clip's own speed.
@@ -35,7 +40,7 @@ static func run_weight(speed: float, blend_speed: float) -> float:
 ## How many cycles per second to play the blended clips at, so the planted feet move back exactly
 ## as fast as the ground goes by.
 static func cycles_per_second(speed: float, blend_speed: float) -> float:
-	var stride: float = lerpf(WALK_STRIDE, RUN_STRIDE, run_weight(speed, blend_speed))
+	var stride: float = stride_at(run_weight(speed, blend_speed))
 	# Below full walking speed the walk is mixed with the idle, which shortens the step.
 	stride *= move_weight(speed, blend_speed)
 	if stride < MovementRules.EPSILON:
@@ -43,7 +48,14 @@ static func cycles_per_second(speed: float, blend_speed: float) -> float:
 	return speed / stride
 
 
-## The same for the run clip alone, which is what a sidestep plays.
+## Metres of ground one cycle covers when the walk and run are mixed by `run` (0 to 1).
+static func stride_at(run: float) -> float:
+	var at: float = clampf(run, 0.0, 1.0) * (MIXED_STRIDES.size() - 1)
+	var below: int = mini(int(at), MIXED_STRIDES.size() - 2)
+	return lerpf(MIXED_STRIDES[below], MIXED_STRIDES[below + 1], at - below)
+
+
+## The playback rate for the run clip alone, which is what a sidestep plays.
 static func run_cycles_per_second(speed: float) -> float:
 	return speed / RUN_STRIDE
 

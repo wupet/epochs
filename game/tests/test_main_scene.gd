@@ -25,12 +25,13 @@ func _click() -> void:
 	get_viewport().push_input(event)
 
 
-func test_every_scene_instantiates() -> void:
+func test_every_scene_runs_on_its_own() -> void:
 	for path: String in ["res://main.tscn", "res://arena/arena.tscn", "res://actors/player/player.tscn",
 			"res://camera/camera_rig.tscn"]:
 		var node: Node = (load(path) as PackedScene).instantiate()
 		assert_not_null(node, path)
-		node.free()
+		add_child_autofree(node)
+		await ticks(3)  # GUT fails the test if this logs an error
 
 
 func test_the_player_starts_at_the_marker() -> void:

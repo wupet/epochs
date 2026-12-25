@@ -32,6 +32,11 @@ var _pulled_in: float = 0.0    # how much of _distance walls are taking away
 
 
 func _ready() -> void:
+	if target == null:
+		# Opened on its own, with nobody to follow.
+		set_process(false)
+		set_process_unhandled_input(false)
+		return
 	_arm.shape = _sphere
 	_arm.add_excluded_object(target.get_rid())
 	# The arm normally casts once per physics tick, which would let the camera swing through a wall
