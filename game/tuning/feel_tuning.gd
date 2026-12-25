@@ -1,0 +1,99 @@
+class_name FeelTuning
+extends Resource
+## Every number that changes how the game feels. Nothing that affects feel is hard-coded elsewhere.
+##
+## There is one shared instance: FeelTuning.load_shared(). The game and the F1 debug panel both use
+## it, so a change made in the panel is what the game reads on its next frame.
+## The values live in res://tuning/feel.tres. That file stores every value explicitly (Godot would
+## otherwise leave out any value equal to the script default).
+
+const TUNING_PATH: String = "res://tuning/feel.tres"
+
+static var _shared: FeelTuning = null
+
+@export_group("Movement")
+## Base running speed in metres per second. The speed the player actually moves at is this times
+## the speed modifier (MovementRules.effective_speed), never this alone.
+@export_range(1.0, 12.0, 0.1, "suffix:m/s") var move_speed: float = 5.5
+## How fast the player speeds up, in m/s per second, at modifier 1.0. Scaled by the modifier, so
+## reaching full speed takes the same time at any modifier. About 0.2 s to full speed at 5.5 m/s.
+@export_range(2.0, 100.0, 0.5, "suffix:m/s²") var acceleration: float = 27.5
+## How fast the player slows down when there is no input (or the top speed drops), at modifier
+## 1.0. Slightly faster than acceleration, so stopping feels crisp.
+@export_range(2.0, 100.0, 0.5, "suffix:m/s²") var deceleration: float = 36.0
+## How fast the character turns to face its movement, in degrees per second.
+@export_range(90.0, 2000.0, 10.0, "suffix:°/s") var turn_speed_deg: float = 720.0
+## The ground speed (m/s) at which the walk animation has fully become the run animation.
+@export_range(0.5, 8.0, 0.1, "suffix:m/s") var walk_run_blend_speed: float = 2.5
+
+@export_group("Sidestep")
+## How far a sidestep travels, in metres.
+@export_range(0.5, 6.0, 0.1, "suffix:m") var sidestep_distance: float = 2.2
+## How long the step itself lasts, in seconds. It moves at a constant speed of distance / duration.
+@export_range(0.05, 1.0, 0.01, "suffix:s") var sidestep_duration: float = 0.22
+## How long after the step ends before another sidestep is allowed, in seconds. The player can walk meanwhile.
+@export_range(0.0, 2.0, 0.01, "suffix:s") var sidestep_recovery: float = 0.35
+## How far the character leans into the step direction at full lean, in degrees.
+@export_range(0.0, 45.0, 0.5, "suffix:°") var sidestep_lean_deg: float = 16.0
+## Seconds from the start of the step to full lean.
+@export_range(0.0, 0.5, 0.005, "suffix:s") var sidestep_lean_in_time: float = 0.07
+## Seconds to come back upright once the step ends (overlaps the recovery).
+@export_range(0.0, 1.0, 0.01, "suffix:s") var sidestep_lean_out_time: float = 0.18
+
+@export_group("Camera")
+## Degrees of camera rotation per pixel of mouse movement.
+@export_range(0.02, 0.5, 0.005, "suffix:°/px") var mouse_sensitivity: float = 0.12
+## Lowest camera pitch, in degrees. Negative looks DOWN on the player from above, so -60 is high
+## above the player. Must be below pitch_max_deg.
+@export_range(-89.0, 0.0, 1.0, "suffix:°") var pitch_min_deg: float = -60.0
+## Highest camera pitch, in degrees. Positive looks UP at the player from below, so 35 is the
+## camera low down, looking up.
+@export_range(0.0, 89.0, 1.0, "suffix:°") var pitch_max_deg: float = 35.0
+## How quickly the camera pivot catches up with the player, per second. Higher is tighter.
+## (The camera closes 1 - e^-speed of the gap each second, whatever the frame rate.)
+@export_range(1.0, 40.0, 0.5, "suffix:/s") var camera_follow_speed: float = 12.0
+## The camera's default distance from the player, in metres.
+@export_range(1.0, 12.0, 0.1, "suffix:m") var camera_distance: float = 4.5
+## Closest the mouse wheel can bring the camera, in metres.
+@export_range(0.5, 6.0, 0.1, "suffix:m") var camera_distance_min: float = 2.0
+## Furthest the mouse wheel can take the camera, in metres.
+@export_range(3.0, 20.0, 0.1, "suffix:m") var camera_distance_max: float = 8.0
+## How far one mouse wheel click moves the camera, in metres.
+@export_range(0.1, 2.0, 0.05, "suffix:m") var camera_zoom_step: float = 0.5
+## How far in front of a wall the camera stops, in metres.
+@export_range(0.0, 1.0, 0.01, "suffix:m") var camera_collision_margin: float = 0.2
+## How quickly the camera eases back out after a wall stops pushing it in, per second.
+## Lower is a slower, softer return.
+@export_range(0.5, 20.0, 0.5, "suffix:/s") var camera_return_speed: float = 3.0
+
+
+## The one shared tuning object. The first call loads feel.tres into a private copy; every later
+## call returns that same object. (Not the resource cache's copy, so editing it never changes
+## what a plain load() of feel.tres returns.)
+static func load_shared() -> FeelTuning:
+	if _shared == null:
+		_shared = FeelTuning.new()
+		_shared.copy_values_from(_load_from_disk())
+	return _shared
+
+
+## Puts the values saved in feel.tres back into the shared instance, in place. Anyone holding
+## the shared object sees the restored values.
+static func restore_shared_from_disk() -> void:
+	load_shared().copy_values_from(_load_from_disk())
+
+
+## Copies every tuning value from `other` into this object.
+func copy_values_from(other: FeelTuning) -> void:
+	for p: Dictionary in get_property_list():
+		var usage: int = p["usage"] as int
+		if (usage & PROPERTY_USAGE_SCRIPT_VARIABLE) != 0 and (usage & PROPERTY_USAGE_STORAGE) != 0:
+			var n: String = p["name"] as String
+			set(n, other.get(n))
+
+
+static func _load_from_disk() -> FeelTuning:
+	# Ignore the resource cache so a reload really re-reads the file.
+	var t: FeelTuning = ResourceLoader.load(TUNING_PATH, "", ResourceLoader.CACHE_MODE_IGNORE) as FeelTuning
+	assert(t != null, "feel.tres must load as a FeelTuning")
+	return t

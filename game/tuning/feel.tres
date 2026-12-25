@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="FeelTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tuning/feel_tuning.gd" id="1_feel"]
+
+[resource]
+script = ExtResource("1_feel")
+move_speed = 5.5
+acceleration = 27.5
+deceleration = 36.0
+turn_speed_deg = 720.0
+walk_run_blend_speed = 2.5
+sidestep_distance = 2.2
+sidestep_duration = 0.22
+sidestep_recovery = 0.35
+sidestep_lean_deg = 16.0
+sidestep_lean_in_time = 0.07
+sidestep_lean_out_time = 0.18
+mouse_sensitivity = 0.12
+pitch_min_deg = -60.0
+pitch_max_deg = 35.0
+camera_follow_speed = 12.0
+camera_distance = 4.5
+camera_distance_min = 2.0
+camera_distance_max = 8.0
+camera_zoom_step = 0.5
+camera_collision_margin = 0.2
+camera_return_speed = 3.0
