@@ -18,6 +18,7 @@ foot_step_time = 0.12
 foot_step_height = 0.06
 foot_reach = 0.35
 foot_hip_drop = 0.04
+foot_ground_reach = 0.45
 foot_settle_distance = 0.05
 gravity = 9.8
 sidestep_distance = 2.2

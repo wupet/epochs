@@ -5,6 +5,9 @@ extends CharacterBody3D
 ##
 ## The capsule never turns. `facing_yaw` is the way the character faces, and the model shows it.
 
+## How far above and below the player's feet to look for the face they stand on, in metres.
+const FACE_REACH: float = 0.3
+
 ## Multiplies the base move speed. Later set by stats, buffs and slows; for now the F1 panel sets
 ## it. F5 leaves it alone.
 var speed_modifier: float = 1.0
@@ -14,6 +17,7 @@ var view_yaw: float = 0.0
 var facing_yaw: float = 0.0
 
 @onready var _model: CharacterModel = $Model
+@onready var _shape: CollisionShape3D = $Shape
 
 var _tuning: FeelTuning = FeelTuning.load_shared()
 var _sidestep: Sidestep = Sidestep.new(_tuning)
@@ -54,7 +58,11 @@ func _physics_process(delta: float) -> void:
 	var push: Vector3 = horizontal
 	var fall: float = velocity.y - _tuning.gravity * delta
 	if is_on_floor():
-		push = MovementRules.slope_velocity(horizontal, get_floor_normal())
+		var contact: Vector3 = get_floor_normal()
+		# On a slope the capsule's round bottom touches uphill of its middle, and gets to the top first.
+		var touching: Vector3 = Vector3(-contact.x, 0.0, -contact.z) * (_shape.shape as CapsuleShape3D).radius
+		push = MovementRules.slope_velocity(horizontal, MovementRules.slope_normal(
+				contact, _face_below(Vector3.ZERO), _face_below(touching + horizontal * delta)))
 		fall = 0.0
 	velocity = Vector3(push.x, fall, push.z)
 	move_and_slide()
@@ -62,11 +70,20 @@ func _physics_process(delta: float) -> void:
 	if stepped:
 		_walk_velocity = exit_velocity
 	elif is_on_wall():
+		_turning = 0.0  # the wall has taken the velocity that was being turned
 		_walk_velocity = Vector3(velocity.x, 0.0, velocity.z).limit_length(horizontal.length())
 	else:
 		_walk_velocity = horizontal
-	_model.update_motion(ground_speed(), facing_yaw, _sidestep,
-			get_floor_normal() if is_on_floor() else Vector3.ZERO, delta)
+	_model.update_motion(ground_speed(), facing_yaw, _sidestep, is_on_floor())
+
+
+## The normal of the face under the player's middle, moved by `offset`, or Vector3.ZERO if there is
+## none within a step's height.
+func _face_below(offset: Vector3) -> Vector3:
+	var from: Vector3 = global_position + offset + Vector3.UP * FACE_REACH
+	var ray: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
+			from, from + Vector3.DOWN * FACE_REACH * 2.0, collision_mask)
+	return get_world_3d().direct_space_state.intersect_ray(ray).get("normal", Vector3.ZERO) as Vector3
 
 
 ## Asks for a sidestep on the next physics tick.

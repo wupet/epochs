@@ -114,3 +114,59 @@ func test_nothing_is_held_in_the_air_or_after_a_reset() -> void:
 	foot.update(Vector3.ZERO, 0.0, true, false, true, 1.0)
 	foot.reset()
 	_near(foot.update(Vector3(9, 0, 9), 0.0, true, false, true, TICK), Vector3.ZERO, "moved elsewhere")
+
+
+# --- FootGround ---
+
+const HERE: Vector3 = Vector3.ZERO  # the player's feet
+const FLAT: Vector3 = Vector3.UP
+
+
+func test_the_ground_is_the_face_the_ray_hits() -> void:
+	var ground: FootGround = FootGround.new(_tuning)
+	ground.look(Vector3(0.2, 0, 0), HERE, Vector3(0.2, 0.3, 0), FLAT, true, TICK)
+	assert_true(ground.found, "a step 0.3 m up")
+	assert_almost_eq(ground.height_at(Vector3(0.25, 0, 0)), 0.3, 0.0001, "at once, the first time")
+	# A slope rising 1 in 2 toward +X.
+	ground.reset()
+	ground.look(Vector3(0.2, 0, 0), HERE, Vector3(0.2, 0.1, 0), Vector3(-1, 2, 0).normalized(), true, TICK)
+	assert_almost_eq(ground.height_at(Vector3(0.4, 0, 0)), 0.2, 0.0001, "the plane goes on past the ray")
+
+
+func test_nothing_within_reach_a_steep_face_or_the_air_is_no_ground() -> void:
+	# In each case the foot hangs as if on a floor level with the player's own.
+	var ground: FootGround = FootGround.new(_tuning)
+	for c: Array in [[Vector3.INF, FLAT, true], [Vector3(0, -0.6, 0), FLAT, true], [Vector3(0, 0.6, 0), FLAT, true],
+			[Vector3(0, 0.1, 0), Vector3(1, 0.5, 0).normalized(), true], [Vector3(0, 0.1, 0), FLAT, false]]:
+		ground.reset()
+		ground.look(HERE, HERE, c[0] as Vector3, c[1] as Vector3, c[2] as bool, TICK)
+		assert_false(ground.found, "%s" % [c])
+		assert_almost_eq(ground.height_at(HERE), 0.0, 0.0001)
+
+
+func test_a_new_surface_is_eased_to_without_a_pop() -> void:
+	var ground: FootGround = FootGround.new(_tuning)
+	ground.look(HERE, HERE, HERE, FLAT, true, TICK)
+	var last: float = 0.0
+	for i: int in 11:
+		ground.look(HERE, HERE, Vector3(0, 0.3, 0), FLAT, true, TICK)
+		var now: float = ground.height_at(HERE)
+		assert_between(now - last, 0.0, 0.3 * 0.16, "tick %d" % i)  # 1.5 x TICK / 0.1 s, and rounding
+		last = now
+	assert_almost_eq(last, 0.3, 0.0001)
+	# The edge of the step: nothing below now.
+	ground.look(HERE, HERE, Vector3.INF, FLAT, true, TICK)
+	assert_gt(ground.height_at(HERE), 0.25, "and off it again")
+
+
+func test_falling_does_not_drag_the_feet_and_a_slope_does_not_lag() -> void:
+	var ground: FootGround = FootGround.new(_tuning)
+	for i: int in 10:
+		var body: Vector3 = Vector3(0, -0.4 * i, 0)
+		ground.look(body, body, Vector3.INF, FLAT, false, TICK)
+		assert_almost_eq(ground.height_at(body), body.y, 0.0001, "falls with the player")
+	ground.reset()
+	for i: int in 10:
+		var at: Vector3 = Vector3(i * 0.1, 0, 0)
+		ground.look(at, at + Vector3.UP * i * 0.05, at + Vector3.UP * i * 0.05, Vector3(-1, 2, 0).normalized(), true, TICK)
+		assert_almost_eq(ground.height_at(at), i * 0.05, 0.0001, "on the slope at once")

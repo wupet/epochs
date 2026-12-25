@@ -1,0 +1,59 @@
+class_name FootGround
+extends RefCounted
+## What is under one foot, with no nodes: the surface a ray found, or a floor level with the
+## player's own if there is nothing to stand on. When the surface changes (the edge of a step, a
+## ledge) the foot goes from one to the other over a moment instead of jumping.
+
+## Faces steeper than this can't be stood on: the y of a 45 degree normal, as for the player.
+const WALKABLE: float = 0.7
+
+## Whether there is ground for the foot to stand on.
+var found: bool = false
+
+var _tuning: FeelTuning
+var _point: Vector3 = Vector3.ZERO  # a point of the surface, and its normal
+var _normal: Vector3 = Vector3.UP
+var _known: bool = false  # false until the first look
+var _behind: float = 0.0  # how far above the surface the foot still is, from the one before
+var _left: float = 0.0
+var _since: float = 0.0
+
+
+func _init(tuning: FeelTuning) -> void:
+	_tuning = tuning
+
+
+## Takes in what a ray straight down through the foot at `foot` hit: `hit` (Vector3.INF for
+## nothing) and the normal of the face. `body` is the player's position, at the feet.
+func look(foot: Vector3, body: Vector3, hit: Vector3, normal: Vector3, grounded: bool, delta: float) -> void:
+	var had: bool = found
+	var before: float = _plane_height(foot)
+	found = grounded and hit.is_finite() and normal.y >= WALKABLE and absf(hit.y - body.y) <= _tuning.foot_ground_reach
+	_point = hit if found else body
+	_normal = normal if found else Vector3.UP
+	_since += delta
+	# Hanging free, the floor falls with the player: that is not a new surface.
+	if _known and (had or found):
+		var jump: float = before - _plane_height(foot)
+		if absf(jump) > 0.005:
+			_left = _behind + jump
+			_since = delta
+	_known = true
+	_behind = _left * (1.0 - smoothstep(0.0, 1.0, _since / maxf(_tuning.foot_step_time, 0.001)))
+
+
+## How high the ground is at `at`.
+func height_at(at: Vector3) -> float:
+	return _plane_height(at) + _behind
+
+
+## Forgets the last surface, for a player who has been moved.
+func reset() -> void:
+	found = false
+	_known = false
+	_behind = 0.0
+	_left = 0.0
+
+
+func _plane_height(at: Vector3) -> float:
+	return _point.y - ((at.x - _point.x) * _normal.x + (at.z - _point.z) * _normal.z) / _normal.y

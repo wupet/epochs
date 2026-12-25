@@ -54,6 +54,9 @@ static var _shared: FeelTuning = null
 ## How far the hips may come down to keep a foot that is left behind on the ground, in metres. Past
 ## that, the foot steps. It gives a small knee-bend on a hard stop.
 @export_range(0.0, 0.2, 0.01, "suffix:m") var foot_hip_drop: float = 0.04
+## How far above or below the player's own level a foot finds ground to stand on, in metres. With
+## nothing that near, it hangs. The hips come down as far as the lower foot needs.
+@export_range(0.0, 0.6, 0.01, "suffix:m") var foot_ground_reach: float = 0.45
 ## After stopping, a foot further than this from its standing place steps back to it, in metres.
 @export_range(0.0, 0.5, 0.01, "suffix:m") var foot_settle_distance: float = 0.05
 

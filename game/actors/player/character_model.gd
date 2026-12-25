@@ -12,6 +12,10 @@ var _feet: FootPlant = null
 var _meshes: Array[MeshInstance3D] = []
 var _move_weight: float = 0.0
 var _run_weight: float = 0.0
+var _wanted_move: float = 0.0  # what the last tick asked for
+var _wanted_run: float = 0.0
+var _speed: float = 0.0
+var _stepping: bool = false
 var _was_stepping: bool = false
 var _step_legs: Vector2 = Vector2(0.0, 1.0)  # Locomotion.step_legs, fixed when the step starts
 
@@ -29,8 +33,8 @@ func _ready() -> void:
 
 
 ## Follows the player for one physics tick. `ground_speed` is the speed it really moved at, and
-## `floor_normal` the floor it stands on, or Vector3.ZERO in the air.
-func update_motion(ground_speed: float, facing_yaw: float, sidestep: Sidestep, floor_normal: Vector3, delta: float) -> void:
+## `grounded` whether it stands on something.
+func update_motion(ground_speed: float, facing_yaw: float, sidestep: Sidestep, grounded: bool) -> void:
 	var lean: Vector3 = sidestep.lean_vector()
 	basis = Locomotion.lean_basis(lean, _tuning.sidestep_lean_deg) * Basis(Vector3.UP, facing_yaw)
 
@@ -42,25 +46,35 @@ func update_motion(ground_speed: float, facing_yaw: float, sidestep: Sidestep, f
 			_tuning.sidestep_leg_turn * minf(lean.length(), 1.0))
 
 	var blend: float = _tuning.walk_run_blend_speed
-	var move: float = 1.0 if stepping else Locomotion.move_weight(ground_speed, blend)
-	var run: float = 1.0 if stepping else Locomotion.run_weight(ground_speed, blend)
-	if _move_weight == 0.0 and move > 0.0 and not stepping:
+	_speed = ground_speed
+	_stepping = stepping
+	_wanted_move = 1.0 if stepping else Locomotion.move_weight(ground_speed, blend)
+	_wanted_run = 1.0 if stepping else Locomotion.run_weight(ground_speed, blend)
+	if _move_weight == 0.0 and _wanted_move > 0.0 and not stepping:
 		_tree.set(&"parameters/phase/seek_request", Locomotion.START_PHASE)
+
+	_feet.grounded = grounded
+	_feet.still = ground_speed < MovementRules.EPSILON and not stepping
+
+
+func _process(delta: float) -> void:
+	ease_pose(delta)
+
+
+## Moves the pose toward what the last tick asked for. It runs every drawn frame, so the legs don't
+## go in jerks of a tick each when the frame rate is higher.
+func ease_pose(delta: float) -> void:
 	var change: float = delta / maxf(_tuning.anim_blend_time, 0.001)
-	move = move_toward(_move_weight, move, change)
-	run = move_toward(_run_weight, run, change)
+	var move: float = move_toward(_move_weight, _wanted_move, change)
+	var run: float = move_toward(_run_weight, _wanted_run, change)
 	# The playback follows the pose as it is now, not as it will be when the blend is done.
-	var cycles: float = Locomotion.cycles_per_second(ground_speed, blend, run)
-	if stepping:
-		cycles = Locomotion.run_cycles_per_second(ground_speed) * _step_legs.y
-	else:
+	var cycles: float = Locomotion.cycles_per_second(_speed, _tuning.walk_run_blend_speed, run)
+	if _stepping:
+		cycles = Locomotion.run_cycles_per_second(_speed) * _step_legs.y
+	elif _feet.grounded:  # with no floor to come back to there is no flight to shorten
 		cycles *= Locomotion.air_rate(cycle_phase(), run, _tuning.run_air_speedup)
 	_apply_pose(move, run, cycles)
-
-	_feet.grounded = floor_normal != Vector3.ZERO
-	_feet.floor_normal = floor_normal if _feet.grounded else Vector3.UP
 	_feet.moving = move
-	_feet.still = ground_speed < MovementRules.EPSILON and not stepping
 
 
 ## Where the walk and run are in their cycle, 0 to 1.
@@ -73,6 +87,10 @@ func reset_pose(facing_yaw: float) -> void:
 	basis = Basis(Vector3.UP, facing_yaw)
 	_leg_twist.angle = 0.0
 	_was_stepping = false
+	_stepping = false
+	_speed = 0.0
+	_wanted_move = 0.0
+	_wanted_run = 0.0
 	_feet.reset()
 	_apply_pose(0.0, 0.0, 0.0)
 

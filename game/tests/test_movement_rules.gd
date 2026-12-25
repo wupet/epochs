@@ -369,3 +369,14 @@ func test_slope_velocity_covers_the_same_ground_every_way_on_a_slope() -> void:
 		# What Godot does with it: flatten it onto the slope and keep its length.
 		var moved: Vector3 = push.slide(normal).normalized() * push.length()
 		assert_almost_eq(Vector3(moved.x, 0, moved.z), flat, Vector3.ONE * 0.0001, "%d degrees" % angle)
+
+
+# --- slope_normal ---
+
+func test_only_a_walkable_face_that_goes_on_through_the_tick_is_a_slope() -> void:
+	var slope: Vector3 = Vector3(-sin(deg_to_rad(20.0)), cos(deg_to_rad(20.0)), 0.0)
+	assert_eq(MovementRules.slope_normal(slope, slope, slope), slope, "on a ramp")
+	assert_eq(MovementRules.slope_normal(slope, Vector3.ZERO, Vector3.ZERO), Vector3.UP, "tilted by an edge, nothing below")
+	assert_eq(MovementRules.slope_normal(slope, Vector3.UP, Vector3.UP), Vector3.UP, "tilted by the edge of a flat floor")
+	assert_eq(MovementRules.slope_normal(slope, slope, Vector3.UP), Vector3.UP, "the ramp ends during the tick")
+	assert_eq(MovementRules.slope_normal(slope, slope, Vector3.ZERO), Vector3.UP, "or falls away")

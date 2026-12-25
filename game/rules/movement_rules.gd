@@ -77,6 +77,15 @@ static func turn_share(current: Vector3, direction: Vector3, top_speed: float, p
 	return maxf(previous, (1.0 - flat.normalized().dot(held.normalized())) * 0.5)
 
 
+## The normal to use for slope_velocity. A capsule's round bottom tilts the `contact` normal at any
+## edge, so it only counts as a slope if it is the normal of the face under the player's middle,
+## both `here` and where the tick will take it (`ahead`). Vector3.ZERO means there is nothing there.
+static func slope_normal(contact: Vector3, here: Vector3, ahead: Vector3) -> Vector3:
+	if contact.dot(here) > 0.999 and contact.dot(ahead) > 0.999:
+		return contact
+	return Vector3.UP
+
+
 ## The horizontal velocity to give a body on a floor with this normal so that it covers `flat` over
 ## the ground, seen from above, whichever way the slope runs. The body keeps its speed along the
 ## slope (Godot's floor_constant_speed), which by itself would make it slower over the ground.
