@@ -4,6 +4,7 @@ A single-player-first, third-person 3D fantasy RPG for desktop, with optional co
 
 ## Where things are
 
+- `docs/feel-test-brief.md`: **the current task.** Start here.
 - **The design doc in Claude Docs is the source of truth.** If a file in this repo disagrees with it, the design doc wins.
 - `docs/design-summary.md`: a pointer to the design doc. It was written for the old browser stack and may be out of date.
 - `docs/reports/`: the reports from finished milestones, kept as history.
@@ -13,7 +14,7 @@ A single-player-first, third-person 3D fantasy RPG for desktop, with optional co
 
 ## Current phase
 
-Moving to Godot. Nothing has been built in Godot yet. The next brief sets up the project; wait for it before building anything.
+The feel test (Godot): see `docs/feel-test-brief.md`. Milestone F.1 (project, camera, movement, look) is being planned on `feel-test-f1`. Nothing is built or installed until Peter approves its spec.
 
 ## Stack
 
