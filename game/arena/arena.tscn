@@ -1,0 +1,205 @@
+[gd_scene format=3]
+
+[ext_resource type="Material" path="res://look/floor_grid.tres" id="mat_floor"]
+[ext_resource type="Material" path="res://look/wall_grey.tres" id="mat_wall"]
+[ext_resource type="Material" path="res://look/pillar_grey.tres" id="mat_pillar"]
+[ext_resource type="Material" path="res://look/ramp_ledge_grey.tres" id="mat_ramp_ledge"]
+
+[sub_resource type="Environment" id="env"]
+background_mode = 1
+background_color = Color(0.62, 0.72, 0.84, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.72, 0.75, 0.8, 1)
+ambient_light_energy = 0.8
+
+; Floor: 40 x 40 m, top at y = 0.
+[sub_resource type="BoxMesh" id="floor_mesh"]
+material = ExtResource("mat_floor")
+size = Vector3(40, 1, 40)
+
+[sub_resource type="BoxShape3D" id="floor_shape"]
+size = Vector3(40, 1, 40)
+
+; Outer walls: 4 m high, 1 m thick, their inner faces at +-20 m. North and south span the corners.
+[sub_resource type="BoxMesh" id="wall_ns_mesh"]
+material = ExtResource("mat_wall")
+size = Vector3(42, 4, 1)
+
+[sub_resource type="BoxShape3D" id="wall_ns_shape"]
+size = Vector3(42, 4, 1)
+
+[sub_resource type="BoxMesh" id="wall_ew_mesh"]
+material = ExtResource("mat_wall")
+size = Vector3(1, 4, 40)
+
+[sub_resource type="BoxShape3D" id="wall_ew_shape"]
+size = Vector3(1, 4, 40)
+
+; Inner wall: 10 m long, 3 m high, 0.5 m thick.
+[sub_resource type="BoxMesh" id="inner_wall_mesh"]
+material = ExtResource("mat_wall")
+size = Vector3(10, 3, 0.5)
+
+[sub_resource type="BoxShape3D" id="inner_wall_shape"]
+size = Vector3(10, 3, 0.5)
+
+; Pillars: 1 m square, 4 m high.
+[sub_resource type="BoxMesh" id="pillar_mesh"]
+material = ExtResource("mat_pillar")
+size = Vector3(1, 4, 1)
+
+[sub_resource type="BoxShape3D" id="pillar_shape"]
+size = Vector3(1, 4, 1)
+
+; Ledge: 8 x 6 m, top at y = 2, standing on the floor. Its west edge (x = 10) meets the ramp.
+[sub_resource type="BoxMesh" id="ledge_mesh"]
+material = ExtResource("mat_ramp_ledge")
+size = Vector3(8, 2, 6)
+
+[sub_resource type="BoxShape3D" id="ledge_shape"]
+size = Vector3(8, 2, 6)
+
+; Ramp: 20 degrees, 4 m wide, 0.5 m thick, rising towards +X.
+; Its top surface runs from the floor at x = 10 - 2 / tan(20) = 4.505 to the ledge's top edge at (10, 2).
+; Length = 2 / sin(20) = 5.8476. Centre = top-surface midpoint (7.2525, 1) pushed 0.25 m down the
+; surface normal: (7.2525 + 0.25 * sin(20) / 1, 1 - 0.25 * cos(20)) = (7.3380, 0.7651).
+; The low end sinks below the floor (no lip); the high end is buried in the ledge.
+[sub_resource type="BoxMesh" id="ramp_mesh"]
+material = ExtResource("mat_ramp_ledge")
+size = Vector3(5.847608800326175, 0.5, 4)
+
+[sub_resource type="BoxShape3D" id="ramp_shape"]
+size = Vector3(5.847608800326175, 0.5, 4)
+
+[node name="Arena" type="Node3D"]
+
+[node name="Environment" type="WorldEnvironment" parent="."]
+environment = SubResource("env")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.8191520442889918, 0.46984631039295416, -0.32898992833716556, 0, 0.573576436351046, 0.8191520442889918, 0.573576436351046, -0.6710100716628343, 0.46984631039295416, 0, 12, 0)
+shadow_enabled = true
+directional_shadow_max_distance = 80.0
+
+; The player starts near the south edge (+Z), facing -Z, which is the middle of the arena.
+[node name="PlayerStart" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 16)
+
+[node name="Floor" type="StaticBody3D" parent="." groups=["solid"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="Floor"]
+mesh = SubResource("floor_mesh")
+
+[node name="Shape" type="CollisionShape3D" parent="Floor"]
+shape = SubResource("floor_shape")
+
+[node name="WallNorth" type="StaticBody3D" parent="." groups=["solid"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, -20.5)
+
+[node name="Mesh" type="MeshInstance3D" parent="WallNorth"]
+mesh = SubResource("wall_ns_mesh")
+
+[node name="Shape" type="CollisionShape3D" parent="WallNorth"]
+shape = SubResource("wall_ns_shape")
+
+[node name="WallSouth" type="StaticBody3D" parent="." groups=["solid"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 20.5)
+
+[node name="Mesh" type="MeshInstance3D" parent="WallSouth"]
+mesh = SubResource("wall_ns_mesh")
+
+[node name="Shape" type="CollisionShape3D" parent="WallSouth"]
+shape = SubResource("wall_ns_shape")
+
+[node name="WallEast" type="StaticBody3D" parent="." groups=["solid"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20.5, 2, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="WallEast"]
+mesh = SubResource("wall_ew_mesh")
+
+[node name="Shape" type="CollisionShape3D" parent="WallEast"]
+shape = SubResource("wall_ew_shape")
+
+[node name="WallWest" type="StaticBody3D" parent="." groups=["solid"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -20.5, 2, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="WallWest"]
+mesh = SubResource("wall_ew_mesh")
+
+[node name="Shape" type="CollisionShape3D" parent="WallWest"]
+shape = SubResource("wall_ew_shape")
+
+[node name="InnerWall" type="StaticBody3D" parent="." groups=["solid"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 1.5, -3)
+
+[node name="Mesh" type="MeshInstance3D" parent="InnerWall"]
+mesh = SubResource("inner_wall_mesh")
+
+[node name="Shape" type="CollisionShape3D" parent="InnerWall"]
+shape = SubResource("inner_wall_shape")
+
+; PillarPair1 and PillarPair2 are 1 m apart (2 m between centres); PillarByWall is 0.5 m off the west wall.
+[node name="PillarFar" type="StaticBody3D" parent="." groups=["solid"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14, 2, -14)
+
+[node name="Mesh" type="MeshInstance3D" parent="PillarFar"]
+mesh = SubResource("pillar_mesh")
+
+[node name="Shape" type="CollisionShape3D" parent="PillarFar"]
+shape = SubResource("pillar_shape")
+
+[node name="PillarCentre" type="StaticBody3D" parent="." groups=["solid"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 2, 8)
+
+[node name="Mesh" type="MeshInstance3D" parent="PillarCentre"]
+mesh = SubResource("pillar_mesh")
+
+[node name="Shape" type="CollisionShape3D" parent="PillarCentre"]
+shape = SubResource("pillar_shape")
+
+[node name="PillarPair1" type="StaticBody3D" parent="." groups=["solid"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13, 2, 10)
+
+[node name="Mesh" type="MeshInstance3D" parent="PillarPair1"]
+mesh = SubResource("pillar_mesh")
+
+[node name="Shape" type="CollisionShape3D" parent="PillarPair1"]
+shape = SubResource("pillar_shape")
+
+[node name="PillarPair2" type="StaticBody3D" parent="." groups=["solid"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11, 2, 10)
+
+[node name="Mesh" type="MeshInstance3D" parent="PillarPair2"]
+mesh = SubResource("pillar_mesh")
+
+[node name="Shape" type="CollisionShape3D" parent="PillarPair2"]
+shape = SubResource("pillar_shape")
+
+[node name="PillarByWall" type="StaticBody3D" parent="." groups=["solid"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -19, 2, 4)
+
+[node name="Mesh" type="MeshInstance3D" parent="PillarByWall"]
+mesh = SubResource("pillar_mesh")
+
+[node name="Shape" type="CollisionShape3D" parent="PillarByWall"]
+shape = SubResource("pillar_shape")
+
+[node name="Ledge" type="StaticBody3D" parent="." groups=["solid"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 1, -10)
+
+[node name="Mesh" type="MeshInstance3D" parent="Ledge"]
+mesh = SubResource("ledge_mesh")
+
+[node name="Shape" type="CollisionShape3D" parent="Ledge"]
+shape = SubResource("ledge_shape")
+
+; Rotation about Z by +20 degrees: columns (cos, sin, 0), (-sin, cos, 0), (0, 0, 1).
+[node name="Ramp" type="StaticBody3D" parent="." groups=["solid"]]
+transform = Transform3D(0.9396926207859084, -0.3420201433256687, 0, 0.3420201433256687, 0.9396926207859084, 0, 0, 0, 1, 7.338027616376795, 0.7650768448035229, -10)
+
+[node name="Mesh" type="MeshInstance3D" parent="Ramp"]
+mesh = SubResource("ramp_mesh")
+
+[node name="Shape" type="CollisionShape3D" parent="Ramp"]
+shape = SubResource("ramp_shape")
