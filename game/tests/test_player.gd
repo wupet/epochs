@@ -507,53 +507,76 @@ func test_each_foot_stands_on_what_is_under_it() -> void:
 		player.set_physics_process(true)
 
 
-func test_the_feet_rise_onto_the_steps_and_not_through_them() -> void:
-	tuning.copy_values_from(FeelTuning.new())
-	var watch: FootWatch = _watch_every_tick()
-	var space: PhysicsDirectSpaceState3D = player.get_world_3d().direct_space_state
-	for modifier: float in [0.5, 1.0, 1.5]:
-		for down: bool in [false, true]:
-			await stand(Vector3(10.5, 0.9, 1.0) if down else Vector3(5.5, 0.0, 1.0), 90.0 if down else -90.0)
-			player.speed_modifier = modifier
-			await ticks(3)
-			hold(&"move_forward")
-			var buried: int = 0
-			var seen: int = 0
-			for i: int in range(int(56 / modifier)):
-				await ticks(1)
-				for sole: Vector3 in watch._last:
-					var ray: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(sole + Vector3.UP, sole + Vector3.DOWN * 2.0, 1)
-					buried += int((space.intersect_ray(ray).get("position", sole) as Vector3).y - sole.y > 0.05)
-					seen += 1
-			assert_lt(buried / float(seen), 0.05, "share of the time inside a step, going %s at %sx" % ["down" if down else "up", modifier])
-			release_all()
+## What a viewer sees of a run: the hips against the drawn character, whose height eases over steps
+## that the body goes up at once, and every sole against the ground right under it.
+class RunWatch extends RefCounted:
+	var hips_lowest: float = INF
+	var hips_move: float = 0.0  # the biggest, up or down, between two ticks
+	var deepest: float = 0.0  # of any part of a sole in the ground
+	var buried: int = 0  # soles more than 3 cm in it
+	var foot_move: float = 0.0  # the biggest, up or down, between two ticks
+	var counted: int = 0
+	var _player: Player
+	var _skeleton: Skeleton3D
+	var _hips: float = 0.0
+	var _heights: PackedFloat32Array = [0.0, 0.0]
+
+	func _init(player: Player, skeleton: Skeleton3D) -> void:
+		_player = player
+		_skeleton = skeleton
+
+	func look() -> void:
+		var world: Transform3D = _skeleton.get_global_transform_interpolated()
+		var hips: float = (world * _skeleton.get_bone_global_pose(_skeleton.find_bone(&"pelvis"))).origin.y - _player.drawn_position().y
+		hips_lowest = minf(hips_lowest, hips)
+		if counted > 0:
+			hips_move = maxf(hips_move, absf(hips - _hips))
+		_hips = hips
+		for i: int in range(2):
+			var side: String = ["l", "r"][i]
+			var foot: Transform3D = _skeleton.get_bone_global_rest(_skeleton.find_bone("foot_" + side))
+			var ball: Transform3D = _skeleton.get_bone_global_rest(_skeleton.find_bone("ball_" + side))
+			var toe: Vector3 = _skeleton.get_bone_global_rest(_skeleton.find_bone("ball_leaf_" + side)).origin
+			var flat: Vector3 = Vector3(1, 0, 1)
+			var in_ground: float = -INF
+			for part: Array in [["foot_", foot, foot.origin * flat + Vector3(0, 0, -0.05)], ["ball_", ball, ball.origin * flat], ["ball_", ball, toe * flat]]:
+				var pose: Transform3D = world * _skeleton.get_bone_global_pose(_skeleton.find_bone((part[0] as String) + side))
+				var sole: Vector3 = pose * ((part[1] as Transform3D).affine_inverse() * (part[2] as Vector3))
+				var ray: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(sole + Vector3.UP, sole + Vector3.DOWN * 2.0, 1)
+				var hit: Dictionary = _player.get_world_3d().direct_space_state.intersect_ray(ray)
+				if not hit.is_empty():
+					in_ground = maxf(in_ground, (hit["position"] as Vector3).y - sole.y)
+			deepest = maxf(deepest, in_ground)
+			buried += int(in_ground > 0.03)
+			var height: float = world.origin.y + _skeleton.get_bone_global_pose(_skeleton.find_bone("foot_" + side)).origin.y
+			if counted > 0:
+				foot_move = maxf(foot_move, absf(height - _heights[i]))
+			_heights[i] = height
+		counted += 1
 
 
-## Runs from `start` for `count` ticks and returns the hips' lowest height above the player's feet
-## and their biggest move up or down between two ticks, both while standing on something.
-func _hips_on_a_run(start: Vector3, yaw: float, modifier: float, count: int) -> Vector2:
+## Runs from `start` and watches `count` ticks, from `wait` ticks after the start.
+func _watch_a_run(start: Vector3, yaw: float, modifier: float, count: int, wait: int = 12) -> RunWatch:
 	var skeleton: Skeleton3D = player.get_node(SKELETON) as Skeleton3D
-	var pelvis: int = skeleton.find_bone(&"pelvis")
-	var seen: PackedFloat32Array = []
-	var look: Callable = func() -> void:
-		seen.append((skeleton.get_global_transform_interpolated() * skeleton.get_bone_global_pose(pelvis)).origin.y
-				- player.get_global_transform_interpolated().origin.y)
+	var watch: RunWatch = RunWatch.new(player, skeleton)
 	await stand(start, yaw)
 	player.speed_modifier = modifier
 	await ticks(5)
 	hold(&"move_forward")
-	await ticks(12)
-	skeleton.skeleton_updated.connect(look)
+	await ticks(wait)
+	skeleton.skeleton_updated.connect(watch.look)
 	await ticks(count)
-	skeleton.skeleton_updated.disconnect(look)
+	skeleton.skeleton_updated.disconnect(watch.look)
 	release_all()
-	var result: Vector2 = Vector2(INF, 0.0)
-	for i: int in range(seen.size()):
-		result.x = minf(result.x, seen[i])
-		if i > 0:
-			result.y = maxf(result.y, absf(seen[i] - seen[i - 1]))
-	assert_between(seen.size(), count - 1, count + 1, "every tick was seen")
-	return result
+	assert_between(watch.counted, count - 1, count + 1, "every tick was seen")
+	return watch
+
+
+## A flight of 17 steps up along -Z from z 8, each 0.2 m high and 0.4 m deep, with a landing on top.
+func _build_a_flight() -> void:
+	for i: int in range(17):
+		_block(Vector3(-12.0, 0.1 + i * 0.2, 8.0 - i * 0.4 - 0.2), Vector3(3.0, 0.2, 0.4))
+	_block(Vector3(-12.0, 1.7, 0.2), Vector3(3.0, 3.4, 2.0))
 
 
 func test_the_hips_stay_up_when_running_on_slopes_and_steps() -> void:
@@ -563,30 +586,39 @@ func test_the_hips_stay_up_when_running_on_slopes_and_steps() -> void:
 	var slab: StaticBody3D = _block(Vector3.ZERO, Vector3(3.0, 0.5, 8.0))
 	slab.rotation.x = deg_to_rad(30.0)
 	slab.position = Vector3(-6.0, 2.0, 8.0 - 4.0 * cos(deg_to_rad(30.0))) - slab.basis.y * 0.25
-	# Steps 0.2 m high and 0.4 m deep that only the feet find, on a slab that only the body touches,
-	# halfway up each step.
-	var under: StaticBody3D = _block(Vector3.ZERO, Vector3(3.0, 0.5, 8.0))
-	under.rotation.x = atan(0.5)
-	under.position = Vector3(-12.0, 4.0 * sin(atan(0.5)), 8.2 - 4.0 * cos(atan(0.5))) - under.basis.y * 0.25
-	under.collision_layer = 4
-	for i: int in range(17):
-		_block(Vector3(-12.0, 0.1 + i * 0.2, 8.0 - i * 0.4 - 0.2), Vector3(3.0, 0.2, 0.4))
-	var flat: Vector2 = await _hips_on_a_run(Vector3(0.0, 0.0, 14.0), 0.0, 1.0, 40)
+	_build_a_flight()
+	var flat: RunWatch = await _watch_a_run(Vector3(0.0, 0.0, 14.0), 0.0, 1.0, 40)
 	for modifier: float in [1.0, 1.5]:
-		var time: float = 1.0 / modifier
 		var runs: Dictionary[String, Array] = {
 			"up the ramp": [Vector3(3.5, 0.0, -10.0), -90.0, 60], "down the ramp": [Vector3(12.0, 2.0, -10.0), 90.0, 70],
 			"up the slab": [Vector3(-6.0, 0.0, 9.5), 0.0, 60], "down the slab": [Vector3(-6.0, 3.6, 1.8), 180.0, 60],
-			"up the steps": [Vector3(-12.0, 0.0, 9.5), 0.0, 60], "down the steps": [Vector3(-12.0, 3.3, 1.5), 180.0, 60]}
+			"up the flight": [Vector3(-12.0, 0.0, 9.5), 0.0, 72], "down the flight": [Vector3(-12.0, 3.4, 0.2), 180.0, 72],
+			"up the arena's steps": [Vector3(5.5, 0.0, 0.0), -90.0, 42], "down the arena's steps": [Vector3(10.6, 0.9, 0.0), 90.0, 50]}
 		for run: String in runs:
-			player.collision_mask = 5 if run.ends_with("steps") else 1
-			for i: int in range(17):
-				if run.ends_with("steps"):
-					player.add_collision_exception_with(main.get_child(-1 - i) as PhysicsBody3D)
 			var c: Array = runs[run]
-			var hips: Vector2 = await _hips_on_a_run(c[0] as Vector3, c[1] as float, modifier, int((c[2] as int) * time))
-			assert_gt(hips.x, flat.x - (0.09 if run == "up the steps" else 0.05), "lowest hips %s at %sx" % [run, modifier])
-			assert_lt(hips.y, 0.06, "biggest move of the hips in a tick %s at %sx" % [run, modifier])
+			var seen: RunWatch = await _watch_a_run(c[0] as Vector3, c[1] as float, modifier, int((c[2] as int) / modifier))
+			var steps: bool = run.contains("steps") or run.contains("flight")
+			assert_gt(seen.hips_lowest, flat.hips_lowest - (0.09 if steps else 0.05), "lowest hips %s at %sx" % [run, modifier])
+			assert_lt(seen.hips_move, 0.06, "biggest move of the hips in a tick %s at %sx" % [run, modifier])
+
+
+func test_the_feet_go_over_the_steps_and_not_through_them() -> void:
+	tuning.copy_values_from(FeelTuning.new())
+	_watch_every_tick()
+	_build_a_flight()
+	var runs: Dictionary[String, Array] = {
+		"up the flight": [Vector3(-12.0, 0.0, 9.5), 0.0, 72], "down the flight": [Vector3(-12.0, 3.4, 0.2), 180.0, 72],
+		"up the arena's steps": [Vector3(5.5, 0.0, 0.0), -90.0, 42], "down the arena's steps": [Vector3(10.6, 0.9, 0.0), 90.0, 50]}
+	for modifier: float in [0.5, 1.0, 1.5]:
+		for run: String in runs:
+			for back: float in [0.7, 0.35, 0.0, -0.21, -0.69]:  # gets to the steps at different moments of the stride
+				var c: Array = runs[run]
+				var seen: RunWatch = await _watch_a_run((c[0] as Vector3) - Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(c[1] as float)) * back,
+						c[1] as float, modifier, int((c[2] as int) / modifier), 6)
+				var label: String = "%s at %sx from %s m further back" % [run, modifier, back]
+				assert_lt(seen.buried / (2.0 * seen.counted), 0.05, "share of the time a sole is in a step, %s" % label)
+				assert_lt(seen.deepest, 0.1, "deepest a sole goes, %s" % label)
+				assert_lt(seen.foot_move, 0.3, "biggest move of a foot up or down in a tick, %s" % label)
 
 
 func test_the_feet_do_not_jump_when_running_off_an_edge() -> void:

@@ -179,3 +179,25 @@ func test_only_a_higher_level_floor_ahead_is_a_step_up() -> void:
 	assert_false(FootGround.is_step_up(Vector3.ZERO, Vector3.UP, Vector3(0.5, -0.2, 0), Vector3.UP), "down")
 	assert_false(FootGround.is_step_up(Vector3.ZERO, slope, Vector3(0, 0.2, -0.5), slope), "further up a ramp")
 	assert_false(FootGround.is_step_up(Vector3.ZERO, Vector3.UP, Vector3(0, 0.2, -0.5), slope), "onto a ramp")
+
+
+func test_the_ground_keeps_up_on_a_flight_of_steps() -> void:
+	# A new step every 4 ticks. Easing that starts from rest at each one would fall further and further behind.
+	var ground: FootGround = FootGround.new(_tuning)
+	var last: float = 0.0
+	for i: int in range(60):
+		var step: Vector3 = Vector3(0, 0.2 * floorf(i / 4.0), 0)
+		ground.look(step, step, step, FLAT, true, TICK)
+		assert_lt(step.y - ground.height_at(step), 0.36, "tick %d: not two steps behind" % i)
+		assert_gt(ground.height_at(step), last - 0.0001, "tick %d: always rising" % i)
+		last = ground.height_at(step)
+
+
+func test_ground_is_within_reach_of_where_the_body_is_not_only_of_where_it_is_drawn() -> void:
+	var ground: FootGround = FootGround.new(_tuning)
+	var step: Vector3 = Vector3(0, _tuning.foot_ground_reach + 0.1, 0)
+	ground.look(HERE, HERE, step, FLAT, true, TICK)
+	assert_false(ground.found, "out of reach")
+	ground.reset()
+	ground.look(HERE, HERE, step, FLAT, true, TICK, 0.2)
+	assert_true(ground.found, "the body is 0.2 m up already")

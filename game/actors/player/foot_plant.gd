@@ -8,6 +8,14 @@ extends SkeletonModifier3D
 
 ## The physics layer of the world.
 const GROUND_LAYER: int = 1
+## How many places on a swinging foot's way are looked at for a step.
+const LOOKS_AHEAD: int = 3
+## A foot on the ground will leave it soon once it is no further in front of the body than this, in
+## metres. A step this far in front of the foot is in its way then.
+const LEAVING: float = 0.15
+const STEP_CLOSE: float = 0.15
+## How far in front of the toes a step already counts as under them, in metres.
+const TOE_ROOM: float = 0.02
 ## How the skeleton names the two sides.
 const SIDES: Array[String] = ["l", "r"]
 ## The back of the heel, in metres behind the ankle. It describes the body model.
@@ -23,7 +31,8 @@ var moving: float = 0.0
 var still: bool = true
 ## How fast the player moves over the ground, and which way.
 var velocity: Vector3 = Vector3.ZERO
-## The node whose origin is at the player's feet.
+## The node whose origin is at the player's feet, as drawn. Its parent is the body itself, which goes
+## up a step at once.
 var body: Node3D = null
 
 var _tuning: FeelTuning = FeelTuning.load_shared()
@@ -73,6 +82,7 @@ func _process_modification_with_delta(delta: float) -> void:
 	var to_world: Transform3D = skeleton.get_global_transform_interpolated()
 	var to_skeleton: Basis = to_world.basis.inverse()
 	var floor_point: Vector3 = body.get_global_transform_interpolated().origin
+	var lag: float = (body.get_parent() as Node3D).get_global_transform_interpolated().origin.y - floor_point.y
 	var soles: Array[PackedVector3Array] = []  # per foot: heel, ball and toe, in the world
 	var heights: Array[float] = []  # each foot's height above a floor level with the player's own
 	for i: int in range(SIDES.size()):
@@ -104,15 +114,18 @@ func _process_modification_with_delta(delta: float) -> void:
 		var move: Vector3 = _locks[i].update(soles[i][1], heights[i] - sink, grounded and _grounds[i].found, still, may_step, delta)
 		var ball: Vector3 = soles[i][1] + move
 		# A foot in the air starts to rise before it gets to a step, or it would go through its side.
-		var ahead: Vector3 = Vector3.ZERO if _locks[i].state == FootLock.State.PLANTED else velocity * _tuning.foot_step_time
-		_look_down(_grounds[i], ball, ahead, floor_point, delta)
+		# One that is still down rises on the spot, once the body is nearly over it and a step is right in front.
+		var ahead: Vector3 = velocity * _tuning.foot_step_time
+		if _locks[i].state == FootLock.State.PLANTED:
+			ahead = ahead.limit_length(STEP_CLOSE if (ball - floor_point).dot(velocity.normalized()) < LEAVING else 0.0)
+		var under: PackedFloat32Array = _look_down(_grounds[i], soles[i], move, ahead, floor_point, lag, delta)
 		# The clip's floor is level with the player. Move the foot by as much as its own ground is
 		# higher or lower, and then lift any part of the sole that would be in that ground.
 		var ground: float = _grounds[i].height_at(ball) - floor_point.y
 		var buried: float = 0.0
-		for point: Vector3 in soles[i]:
-			var at: Vector3 = point + Vector3(move.x, 0.0, move.z)
-			buried = maxf(buried, _grounds[i].height_at(at) - (at.y + ground - sink))
+		for k: int in range(3):
+			var at: Vector3 = soles[i][k] + Vector3(move.x, 0.0, move.z)
+			buried = maxf(buried, maxf(_grounds[i].height_at(at), under[k]) - (at.y + ground - sink))
 		move.y += ground - sink + buried * _on_floor
 		moved = moved or move.length() > 0.0005
 
@@ -143,27 +156,43 @@ func _process_modification_with_delta(delta: float) -> void:
 		_put_foot(skeleton, _legs[i], ankles[i])
 
 
-## Finds the ground under a foot at `at`, or the top of a step that it gets to within `ahead`.
-func _look_down(ground: FootGround, at: Vector3, ahead: Vector3, floor_point: Vector3, delta: float) -> void:
+## Finds the ground for a foot whose sole (heel, ball, toe) is at `sole` moved by `move`: what is
+## under the ball, or the top of the highest step that is under another part of it or that it gets to
+## within `ahead`. Returns the height right under each part, -INF for nothing.
+func _look_down(ground: FootGround, sole: PackedVector3Array, move: Vector3, ahead: Vector3, floor_point: Vector3, lag: float,
+		delta: float) -> PackedFloat32Array:
+	var under: PackedFloat32Array = [-INF, -INF, -INF]
 	var hit: Vector3 = Vector3.INF
 	var normal: Vector3 = Vector3.UP
 	if grounded:
-		var found: Dictionary = _ray_down(at, floor_point.y)
+		var found: Dictionary = _ray_down(sole[1] + move, floor_point.y, lag)
 		if not found.is_empty():
 			hit = found["position"] as Vector3
 			normal = found["normal"] as Vector3
+			under[1] = hit.y
+			var others: PackedVector3Array = [sole[0] + move, sole[2] + move + velocity.normalized() * TOE_ROOM]
 			if ahead.length() > 0.01:
-				var next: Dictionary = _ray_down(at + ahead, floor_point.y)
-				if FootGround.is_step_up(hit, normal, next.get("position", hit) as Vector3, next.get("normal", normal) as Vector3):
-					hit.y = (next["position"] as Vector3).y
-	ground.look(at, floor_point, hit, normal, grounded, delta)
+				for part: int in range(1, LOOKS_AHEAD + 1):
+					others.append(sole[2] + move + ahead * part / LOOKS_AHEAD)
+			for k: int in range(others.size()):
+				var next: Dictionary = _ray_down(others[k], floor_point.y, lag)
+				if next.is_empty():
+					continue
+				var top: Vector3 = next["position"] as Vector3
+				if k < 2:
+					under[k * 2] = top.y
+				if FootGround.is_step_up(hit, normal, top, next["normal"] as Vector3):
+					hit.y = top.y
+	ground.look(sole[1] + move, floor_point, hit, normal, grounded, delta, lag)
+	return under
 
 
-## What a ray straight down at `at` hits, as far above and below `level` as the feet reach.
-func _ray_down(at: Vector3, level: float) -> Dictionary:
+## What a ray straight down at `at` hits, as far above and below the player as the feet reach.
+## `level` is where the player is drawn and `lag` how far below the body that is.
+func _ray_down(at: Vector3, level: float, lag: float) -> Dictionary:
 	return body.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(
-			Vector3(at.x, level + _tuning.foot_ground_reach, at.z),
-			Vector3(at.x, level - _tuning.foot_ground_reach, at.z), GROUND_LAYER))
+			Vector3(at.x, level + maxf(lag, 0.0) + _tuning.foot_ground_reach, at.z),
+			Vector3(at.x, level + minf(lag, 0.0) - _tuning.foot_ground_reach, at.z), GROUND_LAYER))
 
 
 ## Puts a foot at `target` (in the skeleton's space) by bending its leg.
