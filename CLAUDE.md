@@ -18,9 +18,36 @@ The feel test (Godot): see `docs/feel-test-brief.md`. Milestone F.1 (project, ca
 
 ## Stack
 
-- Engine: Godot.
-- Language: GDScript.
-- The rest (project layout, tests, content format) is set by the next brief.
+- Engine: Godot 4.8 (standard build, not .NET), Forward+ renderer, Jolt physics.
+- Language: GDScript with static types everywhere (`var speed: float = 5.0`, typed parameters and return values). The `untyped_declaration` warning is on.
+- Tests: GUT 9.7.1, vendored in `game/addons/gut/`. Run headless from the command line.
+- **Ask Peter before adding any addon or dependency.** Record every outside asset in `game/CREDITS.md`.
+- Rules (movement, combat maths, camera maths) live in plain `RefCounted` scripts with no nodes, and are tested. Nodes call into them. Judge feel by playing.
+- Every feel number lives in one Resource, `game/tuning/feel.tres`, edited live by the F1 debug panel. Nothing that changes feel is hard-coded.
+- Git: `game/.godot/` is never committed; `.uid` and `.import` files are.
+
+## Layout
+
+```
+game/
+  project.godot   Forward+, Jolt, input map, main scene
+  CREDITS.md      every outside asset: source, author, license
+  addons/gut/     the test framework (vendored)
+  tuning/         FeelTuning resource and feel.tres
+  rules/          plain scripts with no nodes
+  actors/player/  camera/  arena/  ui/  look/   scenes and their scripts
+  assets/         the placeholder character and animations
+  tests/          GUT tests: test_*.gd
+```
+
+## Commands
+
+Run from the repo root in Git Bash. `GODOT` is a user environment variable holding the path to the Godot 4.8 console executable (portable build outside the repo, e.g. `C:\tools\godot\`).
+
+- Import (after adding files or `class_name` scripts): `"$GODOT" --headless --path game --import`
+- Tests: `"$GODOT" --headless --path game -s addons/gut/gut_cmdln.gd -gdir=res://tests -ginclude_subdirs -gexit`. Exit code 0 means pass, 1 means a test failed.
+- Play: `"$GODOT" --path game`
+- A test script with a parse error is skipped with only a warning and the run still exits 0. Read the output for `SCRIPT ERROR` and `Ignoring script`.
 
 ## Working style
 
