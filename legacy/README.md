@@ -8,9 +8,10 @@ The first version of Epochs: a browser MMO for up to 100 players, written in Typ
 
 - `browser-prototype/`: the whole codebase. An npm-workspaces monorepo with a `ws` world server, a Vite and PixiJS client, pure shared rules, a content checker, and JSON content validated with Zod. Combat ran on a tile grid in 250 ms ticks.
 - `docs/`: the plans and briefs for that stack.
+  - `phase-0-brief.md`: the Phase 0 foundations brief (project setup, the ticking grid, the content checker).
   - `phase-2-brief.md`: the Phase 2 combat prototype brief. This copy includes Peter's 2.1 playtest decisions.
   - `technical-plan.md` and `implementation-plan.md`: the architecture and the phase plan for the browser MMO.
-  - `specs/` and `plans/`: the designs and plans for milestone 2.1 (fighting basics, built) and 2.1.1 (playtest fixes, never built).
+  - `specs/` and `plans/`: the designs and plans for every milestone of the prototype. Phase 0's are the ticking grid, movement speeds and the content checker, all built. Then 2.1, fighting basics, which was built, and 2.1.1, playtest fixes, which never was.
 
 Phase 0 (the ticking grid, movement and the content checker) and milestone 2.1 (fighting basics) were finished. The reports are still in `docs/reports/`, because they are the project's history.
 
