@@ -144,6 +144,13 @@ func _input(event: InputEvent) -> void:
 			_pressed_at = NOWHERE
 
 
+## A number box that is being typed in has had its pick of the keys. What it had no use for, like
+## Shift, stops here: the panel comes after the player in the tree, so it sees the key first.
+func _unhandled_input(event: InputEvent) -> void:
+	if _focused_line_edit() != null and (event.is_action(&"jump") or event.is_action(&"sidestep")):
+		get_viewport().set_input_as_handled()
+
+
 func _process(delta: float) -> void:
 	_fps_clock += delta
 	_speed_clock += delta

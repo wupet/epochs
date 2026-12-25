@@ -95,7 +95,8 @@ func test_a_missing_or_bad_file_leaves_the_defaults() -> void:
 	_keys.load_keys()
 	assert_eq(_keys.name_of(&"jump"), "Space", "no file")
 	for bad: String in ["[keys]\njump=\"what\"\n", "[keys]\njump=[87, 0]\n", "[keys]\njump=[70]\n", "[keys]\njump=[0, 0]\n",
-			"[keys]\njump=[\"a\", \"b\"]\n"]:
+			"[keys]\njump=[32, 7]\n", "[keys]\njump=[32, -1]\n", "[keys]\njump=[999999, 0]\n", "[keys]\njump=[-5, 0]\n",
+			"[keys]\njump=[70, 1]\n", "[keys]\njump=[\"a\", \"b\"]\n"]:
 		_write(bad)
 		_keys.load_keys()
 		assert_eq(_keys.name_of(&"jump"), "Space", bad)

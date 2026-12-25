@@ -64,12 +64,13 @@ func look() -> void:
 
 
 ## Walks at `flat` (horizontal, over the ground) for `share` of a tick of `delta` seconds.
-func walk(flat: Vector3, delta: float, share: float = 1.0) -> void:
+## `top_speed` is how fast the player can run now.
+func walk(flat: Vector3, delta: float, top_speed: float, share: float = 1.0) -> void:
 	var from: Vector3 = _body.global_position
 	var wanted: Vector3 = flat * delta * share
 	if _edge != Vector3.ZERO and wanted.length() < MovementRules.EPSILON:
 		# Stopped on the edge of a step, with nothing under the middle: off it.
-		wanted = StepRules.way_off(_edge, _radius).limit_length(_tuning.move_speed * 0.5 * delta)
+		wanted = StepRules.way_off(_edge, _radius).limit_length(top_speed * _tuning.edge_slide_speed * delta)
 	var slope: Vector3 = _slope(wanted)
 	var along: Vector3 = MovementRules.slope_velocity(wanted, slope)
 	# Godot follows the floor down by itself, as far as a step below the ground last stood on.
@@ -81,7 +82,7 @@ func walk(flat: Vector3, delta: float, share: float = 1.0) -> void:
 
 	_no_further(from, wanted)
 	var missed: float = (from + wanted - _flat_at(_body.global_position, from.y)).length()
-	if missed <= SHORT:  # it only just touched something: that must not cost the player their speed
+	if missed <= SHORT:  # only just touching something: the next tick finds out what
 		blocked = false
 		flat_velocity = flat
 	if not (missed > SHORT and _step(from, wanted, missed, _tuning.step_height, _tuning.step_height)):
@@ -98,7 +99,7 @@ func walk(flat: Vector3, delta: float, share: float = 1.0) -> void:
 
 ## Flies at `flat` sideways and `climb` upwards for a tick. Coming down on something ends the
 ## flight, and the rest of the tick is a walk: sliding on down a slope would be faster than running.
-func fly(flat: Vector3, climb: float, delta: float) -> void:
+func fly(flat: Vector3, climb: float, delta: float, top_speed: float) -> void:
 	var from: Vector3 = _body.global_position
 	var motion: Vector3 = (flat + Vector3.UP * climb) * delta
 	grounded = false
@@ -107,7 +108,7 @@ func fly(flat: Vector3, climb: float, delta: float) -> void:
 	if climb < 0.0 and _cast(from, motion) and StepRules.walkable(_hit.get_normal()):
 		var share: float = 1.0 - _hit.get_travel().length() / motion.length()
 		_stand(from + _hit.get_travel(), _hit.get_normal())
-		walk(flat, delta, clampf(share, 0.0, 1.0))
+		walk(flat, delta, top_speed, clampf(share, 0.0, 1.0))
 		return
 	_body.floor_snap_length = 0.0
 	_body.velocity = flat + Vector3.UP * climb
@@ -121,6 +122,8 @@ func fly(flat: Vector3, climb: float, delta: float) -> void:
 	var at: Vector3 = _body.global_position
 	var missing: Vector3 = flat * delta - _flat(at - from)
 	if missing.length() <= SHORT:
+		blocked = false
+		flat_velocity = flat
 		return
 	# Something is in the way. If its top is only just above the feet, over it.
 	_base = at.y
@@ -145,7 +148,7 @@ func _step(from: Vector3, wanted: Vector3, missed: float, height: float, drop: f
 	if height <= 0.0:
 		return false
 	for part: float in [1.0, 0.75, 0.5, 0.25]:  # lower only if something overhead was in the way
-		var lift: float = _travel(from, Vector3.UP * height * part).y
+		var lift: float = _travel(from, Vector3.UP * (height * part + maxf(_base - from.y, 0.0))).y
 		var at: Vector3 = from + Vector3.UP * lift
 		var left: Vector3 = wanted
 		_overhead = false
@@ -192,31 +195,53 @@ func _come_down(from: Vector3, at: Vector3, wanted: Vector3, height: float, drop
 		_rest_or_fall(down, normal)
 		return true
 	# On the edge or on a steep side. It is a step if there is a place to stand just further in.
-	var further: Vector3 = at - _flat(normal).normalized() * _radius
-	var stopped: bool = _cast(at, further - at)
-	if stopped:
-		further = at + _hit.get_travel()
-		_overhead = _overhead or _is_overhead(further)
-	if not _cast(further, Vector3.DOWN * (lift + drop)):
-		return false
-	var top: float = StepRules.touch_height(further.y + _hit.get_travel().y, _hit.get_normal(), _radius)
-	if not StepRules.walkable(_hit.get_normal()):
-		# Something higher beside the step is in the way there, but the step itself may be flat.
-		var face: Dictionary = _ray_down(further, lift)
-		if stopped or face.is_empty() or not StepRules.walkable(face["normal"] as Vector3):
-			return false
-		top = (face["position"] as Vector3).y
-		if top < StepRules.touch_height(down.y, normal, _radius) - StepRules.SLACK:
-			return false
-	elif stopped and _hit.get_normal().y < FIRM:
-		return false  # hardly over the edge, and no further to go
-	if not StepRules.low_enough(top, _base, height):
+	var top: float = _top_further_in(at, down, normal, lift + drop)
+	if is_nan(top) and not _overhead and lift > height * 0.9:  # (lifted less, there is a ceiling)
+		top = _tread(down, normal)
+	if is_nan(top) or not StepRules.low_enough(top, _base, height):
 		return false
 	_rest(down, normal)
 	# The rest of this step, and the next one, are measured from its top. Otherwise the player could
 	# get stuck halfway up the side of a ramp, where the top rises along the way.
 	_base = minf(top, _base + _tuning.step_height)
 	return true
+
+
+## The height of the ground a radius further in than `at`, for a body that touches an edge with
+## `normal` when it comes down to `down`. NAN if it can't stand there.
+func _top_further_in(at: Vector3, down: Vector3, normal: Vector3, reach: float) -> float:
+	var further: Vector3 = at - _flat(normal).normalized() * _radius
+	var stopped: bool = _cast(at, further - at)
+	if stopped:
+		further = at + _hit.get_travel()
+		_overhead = _overhead or _is_overhead(further)
+	if not _cast(further, Vector3.DOWN * reach):
+		return NAN
+	var top: float = StepRules.touch_height(further.y + _hit.get_travel().y, _hit.get_normal(), _radius)
+	if not StepRules.walkable(_hit.get_normal()):
+		# Something higher beside the step is in the way there, but the step itself may be flat.
+		var face: Dictionary = _ray_down(further, reach)
+		if stopped or face.is_empty() or not StepRules.walkable(face["normal"] as Vector3):
+			return NAN
+		top = (face["position"] as Vector3).y
+		if top < StepRules.touch_height(down.y, normal, _radius) - StepRules.SLACK:
+			return NAN
+	elif stopped and _hit.get_normal().y < FIRM:
+		return NAN  # hardly over the edge, and no further to go
+	return top
+
+
+## The height of the step whose edge the body at `down` rests on with `normal`, if it is deep enough
+## to stand on, or NAN. On steep stairs the body touches the next edge before its middle is over the last.
+func _tread(down: Vector3, normal: Vector3) -> float:
+	var edge: float = StepRules.touch_height(down.y, normal, _radius)
+	var inward: Vector3 = -_flat(normal).normalized()
+	for depth: float in [0.01, _tuning.step_least_depth]:
+		var at: Vector3 = down + inward * (_radius * _flat(normal).length() + depth)
+		var face: Dictionary = _ray_down(Vector3(at.x, edge + 0.05, at.z), 0.1)
+		if face.is_empty() or not StepRules.walkable(face["normal"] as Vector3):
+			return NAN
+	return edge
 
 
 ## After a move that left the floor: down onto what is at most a step lower, or into the air.

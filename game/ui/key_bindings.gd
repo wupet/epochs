@@ -29,7 +29,7 @@ func load_keys() -> void:
 	var wanted: Dictionary[StringName, InputEventKey] = {}
 	for action: StringName in CHANGEABLE:
 		var saved: Variant = file.get_value(SECTION, action, [])
-		if saved is Array and (saved as Array).size() == 2 and (saved as Array)[0] is int and (saved as Array)[1] is int:
+		if _is_a_key(saved):
 			wanted[action] = _event((saved as Array)[0] as Key, (saved as Array)[1] as KeyLocation)
 			InputMap.action_erase_events(action)  # the two may have changed places
 	for action: StringName in wanted:
@@ -88,6 +88,20 @@ func _save() -> String:
 		file.set_value(SECTION, action, [key.physical_keycode as int, key.location as int])
 	var result: Error = file.save(_path)
 	return "" if result == OK else "The keys work now, but were not saved: %s." % error_string(result)
+
+
+## Whether `saved` is [key, location] as _save() writes it, with a key that exists. A damaged file
+## could otherwise leave an action with a key nobody can press.
+static func _is_a_key(saved: Variant) -> bool:
+	if not (saved is Array and (saved as Array).size() == 2 and (saved as Array)[0] is int and (saved as Array)[1] is int):
+		return false
+	var key: int = (saved as Array)[0] as int
+	var location: int = (saved as Array)[1] as int
+	if key <= KEY_NONE or (key & ~KEY_CODE_MASK) != 0 or OS.find_keycode_from_string(OS.get_keycode_string(key as Key)) != key:
+		return false
+	if location == KEY_LOCATION_UNSPECIFIED:
+		return true
+	return location in [KEY_LOCATION_LEFT, KEY_LOCATION_RIGHT] and key in [KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META]
 
 
 static func _default_key(action: StringName) -> InputEventKey:

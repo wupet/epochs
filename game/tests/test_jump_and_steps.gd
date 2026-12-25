@@ -387,6 +387,47 @@ func test_a_run_of_steps_costs_no_speed_and_never_leaves_the_ground() -> void:
 			assert_lt(fastest[0], 5.5 * modifier * 1.01, "fastest tick " + label)
 
 
+func test_the_arenas_steps_cost_no_speed_wherever_the_run_began() -> void:
+	await get_tree().physics_frame
+	for modifier: float in MODIFIERS:
+		for down: bool in [false, true]:
+			var slow: Array[String] = []
+			for i: int in range(100):  # each start a little further on, so ticks end everywhere near the edges
+				_put(Vector3(10.6 - i * 0.0037, 0.9, 0) if down else Vector3(5.8 + i * 0.0037, 0, 0), 90.0 if down else -90.0, modifier)
+				hold(&"move_forward")
+				_play(8)
+				var slowest: Array[float] = [INF]
+				_play(120, func(_tick: int) -> bool:
+					slowest[0] = minf(slowest[0], player.ground_speed())
+					return player.global_position.x < 6.3 if down else player.global_position.x > 9.2)
+				if slowest[0] < 5.5 * modifier * 0.95:
+					slow.append("start %d: %.2f m/s" % [i, slowest[0]])
+			assert_eq(slow.size(), 0, "%s at %sx: %s" % ["down" if down else "up", modifier, slow.slice(0, 5)])
+
+
+func test_stairs_with_narrow_treads_do_not_stall_the_player() -> void:
+	_box(FAR, Vector3(60, 1, 20))
+	var stairs: Array[Vector2] = [Vector2(0.3, 0.3), Vector2(0.25, 0.25), Vector2(0.35, 0.35), Vector2(0.4, 0.4), Vector2(0.2, 0.3)]
+	for s: int in range(stairs.size()):  # x: rise, y: tread
+		for i: int in range(10):
+			_box(FAR + Vector3(s * 10.0 - 20.0, stairs[s].x * (i + 1), -stairs[s].y * (i + 0.5)), Vector3(6, stairs[s].x * (i + 1), stairs[s].y))
+		_box(FAR + Vector3(s * 10.0 - 20.0, stairs[s].x * 10.0, -stairs[s].y * 10.0 - 2.0), Vector3(6, stairs[s].x * 10.0, 4))
+	await ticks(2)
+	for s: int in range(stairs.size()):
+		for modifier: float in MODIFIERS:
+			for i: int in range(6):
+				_put(FAR + Vector3(s * 10.0 - 20.0, 0, 1.5 + i * 0.013), 0.0, modifier)
+				hold(&"move_forward")
+				_play(8)
+				var slowest: Array[float] = [INF]
+				_play(200, func(_tick: int) -> bool:
+					slowest[0] = minf(slowest[0], player.ground_speed())
+					return player.global_position.z < -stairs[s].y * 10.0 - 1.0)
+				var label: String = "%s m rises, %s m treads, %sx, start %d" % [stairs[s].x, stairs[s].y, modifier, i]
+				assert_almost_eq(_height(), stairs[s].x * 10.0, 0.03, "got up: " + label)
+				assert_gt(slowest[0], 5.5 * modifier * 0.9, "slowest tick: " + label)
+
+
 func test_down_a_low_step_stays_on_the_ground_and_off_a_higher_one_falls() -> void:
 	_box(FAR, Vector3(200, 1, 20))
 	var heights: Array[float] = [0.2, 0.4, 0.45, 0.6]
@@ -423,6 +464,50 @@ func test_stopping_anywhere_on_a_step_ends_standing_still_on_the_ground() -> voi
 			assert_true(there.y < 0.02 or there.y > 0.29, "not left hanging: %s" % there)
 			_play(10)
 			assert_almost_eq(player.global_position, there, Vector3.ONE * 0.001, "at rest after %d ticks" % wait)
+
+
+func test_stairs_too_steep_to_stand_on_are_a_wall() -> void:
+	_box(FAR, Vector3(60, 1, 20))
+	for i: int in range(10):
+		_box(FAR + Vector3(0, 0.3 * (i + 1), -0.12 * (i + 0.5)), Vector3(6, 0.3 * (i + 1), 0.12))
+	await ticks(2)
+	for modifier: float in MODIFIERS:
+		_put(FAR + Vector3(0, 0, 1.5), 0.0, modifier)
+		hold(&"move_forward")
+		_play(200)
+		assert_lt(_height(), 0.35, "at %sx" % modifier)
+
+
+func test_just_touching_something_in_mid_air_costs_no_speed() -> void:
+	_box(FAR + Vector3(0, 5, -5), Vector3(20, 10, 10))  # a wall with its face at z 0
+	await ticks(2)
+	var mover: BodyMover = player._mover
+	var flat: Vector3 = Vector3(0, 0, -5.5)
+	var touched: int = 0
+	for i: int in range(40):  # ending from 2 mm short of the wall to 2 mm into it
+		_put(FAR + Vector3(0, 3, player._mover._radius + 5.5 * TICK + 0.002 - i * 0.0001))
+		var from: Vector3 = player.global_position
+		mover.fly(flat, 0.0, TICK, 5.5)  # level, as at the top of a jump
+		var missed: float = 5.5 * TICK - (from.z - player.global_position.z)
+		if missed > 0.0001 and missed < 0.0009:
+			touched += 1
+			assert_false(mover.blocked, "%.4f m short is no wall yet" % missed)
+			assert_almost_eq(mover.flat_velocity.z, -5.5, 0.001, "%.4f m short" % missed)
+	assert_gt(touched, 3, "ticks that ended just touching the wall")
+
+
+func test_the_way_off_an_edge_is_slower_for_a_slowed_player() -> void:
+	_box(FAR, Vector3(20, 1, 20))
+	_box(FAR + Vector3(0, 0.4, -5), Vector3(20, 0.4, 10))
+	await ticks(2)
+	var mover: BodyMover = player._mover
+	for speed: float in [1.0, 2.0]:
+		_put(FAR + Vector3(0, 0, 0.6))
+		mover.walk(Vector3(0, 0, -18.0), TICK, 5.5)  # onto the edge in one go
+		assert_gt(mover._edge.length(), 0.5, "resting on the edge")
+		var from: Vector3 = player.global_position
+		mover.walk(Vector3.ZERO, TICK, speed)
+		assert_almost_eq(player.global_position.z - from.z, speed * tuning.edge_slide_speed * TICK, 0.0005, "at %s m/s" % speed)
 
 
 func test_a_low_ceiling_a_steep_face_and_the_air_give_no_step() -> void:
@@ -512,6 +597,8 @@ func test_random_runs_never_get_stuck_or_lose_speed_where_the_way_is_free() -> v
 			hold(&"move_forward")
 			_play(10)
 			var short: int = 0
+			var was_free: bool = false
+			var expected: float = 0.0
 			for i: int in range(80):
 				var from: Vector3 = player.global_position
 				var way: Vector3 = Vector3.FORWARD.rotated(Vector3.UP, player.view_yaw)
@@ -525,8 +612,11 @@ func test_random_runs_never_get_stuck_or_lose_speed_where_the_way_is_free() -> v
 				beside.transform = Transform3D(Basis.IDENTITY, from + way * length + Vector3.UP)
 				for near: Dictionary in space.intersect_shape(beside):
 					free = free and not (near["collider"] as Node).name in [&"RockD", &"RockE"]
-				# Speeding up again after a wall is no snag.
-				var expected: float = minf(length, (player._walk_velocity.dot(way) + tuning.acceleration * modifier * TICK) * TICK)
+				# The running speed, or on the way back to it after something really was in the way. A
+				# slowdown while the way was free is no excuse for the next tick.
+				var before: float = expected if was_free else player._walk_velocity.dot(way) * TICK
+				expected = minf(length, before + tuning.acceleration * modifier * TICK * TICK)
+				was_free = free
 				_play(1)
 				var got: float = (player.global_position - from).dot(way)
 				if free:

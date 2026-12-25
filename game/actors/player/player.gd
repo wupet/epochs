@@ -74,9 +74,9 @@ func _physics_process(delta: float) -> void:
 		facing_yaw = MovementRules.turn_toward(facing_yaw, held, _tuning.turn_speed_deg, delta)
 
 	if in_air:
-		_mover.fly(horizontal, climb, delta)
+		_mover.fly(horizontal, climb, delta, top_speed)
 	else:
-		_mover.walk(horizontal, delta)
+		_mover.walk(horizontal, delta, top_speed)
 
 	if stepped:
 		_walk_velocity = exit_velocity

@@ -84,6 +84,11 @@ static var _shared: FeelTuning = null
 ## The highest step the player runs up without jumping, in metres, and the highest drop they run
 ## down without falling.
 @export_range(0.0, 0.6, 0.01, "suffix:m") var step_height: float = 0.4
+## The shallowest step the player climbs when the next one is right behind it, in metres. Stairs with
+## shallower steps than this are a wall.
+@export_range(0.05, 0.4, 0.01) var step_least_depth: float = 0.2
+## How fast a player who stops on the very edge of a step slides off it, as a share of running speed.
+@export_range(0.1, 1.0, 0.05) var edge_slide_speed: float = 0.5
 ## Seconds for the drawn character and the camera to catch up when the body goes up or down a step.
 ## 0 jumps with it.
 @export_range(0.0, 0.5, 0.01, "suffix:s") var step_smooth_time: float = 0.12
