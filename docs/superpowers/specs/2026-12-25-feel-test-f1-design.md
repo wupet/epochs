@@ -82,6 +82,7 @@ Nodes read input and draw. The rules are plain `RefCounted` scripts that take nu
   - During recovery, pressing Space does nothing.
   - **No invincibility:** there is no "invulnerable" state anywhere, so F.2's hits will land during a sidestep.
   - No stamina anywhere.
+  - **How it looks (Peter, 2026-12-25):** the run animation plus a quick procedural lean into the step direction, so it doesn't look like sliding. No roll clip. `Sidestep` works out how much to lean and the player tilts the character model.
 - **`CameraMath`:**
   - clamps the pitch;
   - smooths the follow;
@@ -91,7 +92,7 @@ Nodes read input and draw. The rules are plain `RefCounted` scripts that take nu
 
 - **`FeelTuning`** is a `Resource` script, and every feel number is an `@export` on it, with a range.
   - **Movement:** move speed (see Q4), acceleration, deceleration, turn rate and the walk-to-run blend point.
-  - **Sidestep:** distance, duration and recovery.
+  - **Sidestep:** distance, duration, recovery, lean angle, and the lean's in and out times.
   - **Camera:** mouse sensitivity, pitch limits, follow smoothing, default, minimum and maximum distance, and the collision margin.
   - F.2 and F.3 add their own numbers to the same file.
 - **Nothing that changes feel is hard-coded.** Code reads `feel.tres` through a single loader.

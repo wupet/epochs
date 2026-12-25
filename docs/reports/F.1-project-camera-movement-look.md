@@ -24,7 +24,15 @@ Two free Quaternius libraries, 43 animations each. Both were tested in Godot 4.8
 | Death | Have | `Death01` |
 | Cast or throw | Have | `Spell_Simple_Enter`, `_Idle`, `_Shoot` and `_Exit`; `OverhandThrow` |
 
-**Gaps to decide on later:** a sidestep (F.1), then a parry, a sword block hit and a stagger (F.2). Nothing was downloaded to fill them.
+**How the gaps are filled (Peter, 2026-12-25).** Nothing was downloaded to fill them.
+
+- **Sidestep (F.1):** the run animation plus a quick procedural lean into the step direction. No roll.
+- **For the F.2 spec:**
+  - **Parry:** `Shield_OneShot`, sped up.
+  - **Sword block hit:** the block pose plus a small procedural jolt.
+  - **Stagger:** `Idle_Shield_Break` as the first try.
+  - **Heavy attack:** the swing with the clearest windup from `Sword_Heavy_Combo`.
+  - The F.2 spec must show stills of the stagger and heavy options.
 
 **Every animation, by name.** Godot drops the `_Loop` ending on import and sets the clip to loop. Those clips are marked with *.
 
