@@ -151,9 +151,9 @@ func test_a_sidestep_in_the_air_does_nothing_and_is_not_saved_up() -> void:
 	assert_almost_eq(player.global_position, OPEN_FLOOR, Vector3.ONE * 0.01)
 
 
-func test_a_jump_pressed_late_in_a_sidestep_comes_out_when_it_ends() -> void:
+func test_a_jump_pressed_at_any_time_in_a_sidestep_comes_out_when_it_ends() -> void:
 	await get_tree().physics_frame
-	for press: int in [2, 10]:  # the step is 13.2 ticks long
+	for press: int in [1, 2, 6, 10]:  # the step is 13.2 ticks long
 		_put(OPEN_FLOOR)
 		player.request_sidestep()
 		_play(40, func(i: int) -> bool:
@@ -162,7 +162,7 @@ func test_a_jump_pressed_late_in_a_sidestep_comes_out_when_it_ends() -> void:
 			if player.is_sidestepping():
 				assert_true(player.is_grounded(), "not during the step")
 			return false)
-		assert_eq(_took_off.has(true), press == 10, "pressed on tick %d" % press)
+		assert_eq(_took_off, [true] as Array[bool], "pressed on tick %d" % press)
 
 
 func test_f5_clears_a_jump_and_a_press() -> void:

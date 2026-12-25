@@ -33,7 +33,8 @@ func advance(delta: float, grounded: bool, free: bool) -> float:
 	_since_ground = 0.0 if grounded else _since_ground + delta
 	started = free and _counts(_since_press, _tuning.jump_buffer_time) \
 			and _counts(_since_ground, _tuning.jump_coyote_time)
-	_since_press += delta
+	if free:  # a press during a sidestep waits for its end, however early it came
+		_since_press += delta
 	if started:
 		_since_press = INF
 		_since_ground = INF

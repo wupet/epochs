@@ -88,11 +88,28 @@ func test_a_jump_goes_from_the_push_off_to_the_tuck_and_then_reaches_down() -> v
 	assert_eq(pose.weight, 0.0, "back on the ground")
 
 
-func test_going_off_an_edge_reaches_down_at_once_and_a_late_jump_still_tucks() -> void:
+func test_going_off_an_edge_keeps_the_stride_for_a_moment_at_any_frame_rate() -> void:
+	for rate: float in [30.0, 60.0, 144.0]:
+		var pose: AirPose = AirPose.new(_tuning)
+		for fall: int in 2:  # the second one waits just as long
+			var time: float = 0.0
+			while time < 0.18:
+				time += 1.0 / rate
+				pose.advance(1.0 / rate, true, -40.0 * time)
+				var wanted: float = maxf(time - _tuning.fall_pose_delay, 0.0) / _tuning.fall_blend_time
+				assert_almost_eq(pose.weight, wanted, 0.0001, "%.3f s off the edge at %s/s" % [time, rate])
+			for i: int in 60:
+				pose.advance(1.0 / rate, false, 0.0)
+
+
+func test_going_off_an_edge_reaches_down_without_a_tuck_and_a_late_jump_still_tucks() -> void:
 	var pose: AirPose = AirPose.new(_tuning)
 	pose.advance(TICK, true, -0.5)
+	pose.advance(TICK, true, 8.0)
+	assert_gt(pose.weight, 0.0, "a late jump doesn't wait")
+	pose.reset()
+	pose.advance(_tuning.fall_pose_delay + TICK, true, -0.5)
 	assert_eq(pose.reach, 1.0, "no tuck")
-	assert_almost_eq(pose.weight, TICK / _tuning.fall_blend_time, 0.0001, "gently, out of the stride")
 	for i: int in 3:
 		pose.advance(TICK, true, -2.0)
 	var before: float = pose.reach
@@ -250,6 +267,28 @@ func test_one_landing_of_a_foot_sounds_once() -> void:
 	assert_eq(sounds.step(0, 5.0) + sounds.step(1, 5.0), 0.0, "the feet of a landing are the landing")
 	sounds.reset()
 	assert_gt(sounds.step(0, 5.0), 0.0)
+
+
+func test_a_sidestep_sounds_once_even_if_the_foot_comes_down_after_it() -> void:
+	var sounds: StepSounds = StepSounds.new(_tuning)
+	sounds.sidestep(10.0)
+	assert_eq(sounds.step(0, 0.0), 1.0, "as loud as the sidestep was fast")
+	assert_eq(sounds.step(1, 0.0), 0.0, "the other foot, settling")
+	sounds.sidestep(10.0)
+	sounds.land(0.0)
+	sounds.advance(1.0)
+	assert_eq(sounds.step(0, 0.0), 0.0, "off an edge: the landing was its sound")
+	sounds.sidestep(10.0)
+	sounds.reset()
+	assert_eq(sounds.step(0, 0.0), 0.0, "F5")
+
+
+func test_a_soft_landing_is_a_footstep_and_the_feet_stay_silent_after_it() -> void:
+	var sounds: StepSounds = StepSounds.new(_tuning)
+	assert_eq(sounds.land_softly(5.5), 1.0)
+	assert_eq(sounds.step(0, 5.5), 0.0)
+	assert_eq(sounds.step(1, 5.5), 0.0)
+	assert_eq(sounds.land_softly(0.0), _tuning.footstep_slow_volume, "never silent")
 
 
 func test_never_the_same_footstep_twice_in_a_row_and_all_of_them_used() -> void:

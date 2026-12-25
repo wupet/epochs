@@ -28,6 +28,7 @@ var _next_voice: int = 0
 var _ground: Vector3 = Vector3.UP  # the normal of the floor
 var _velocity: Vector3 = Vector3.ZERO  # over the ground, in the last tick
 var _was_stepping: bool = false
+var _jumped: bool = false  # whether the last take-off was a jump
 
 
 func _ready() -> void:
@@ -52,6 +53,7 @@ func follow(delta: float, velocity: Vector3, held: Vector3, running_speed: float
 	_sounds.advance(delta)
 	if stepping and not _was_stepping:
 		_puff(-velocity, _tuning.dust_sidestep_size)
+		_sounds.sidestep(velocity.length())
 	_was_stepping = stepping
 	match _triggers.advance(delta, velocity, held, running_speed, grounded and not stepping):
 		DustTriggers.Puff.START:
@@ -70,18 +72,18 @@ func clear() -> void:
 	_triggers.reset()
 	_velocity = Vector3.ZERO
 	_was_stepping = false
+	_jumped = false
 	for voice: AudioStreamPlayer3D in _voices:
 		voice.stop()
 	_dust.clear()
 
 
 func _on_foot_landed(foot: int) -> void:
-	var loudness: float = _sounds.step(foot, _velocity.length())
-	if loudness > 0.0:
-		_play(STEPS[_sounds.pick(STEPS.size())], _tuning.footstep_volume * loudness)
+	_play_step(_sounds.step(foot, _velocity.length()))
 
 
 func _on_took_off(by_jump: bool) -> void:
+	_jumped = by_jump
 	if by_jump:
 		_puff(Vector3.ZERO, _tuning.dust_jump_size)
 		_play(JUMP, _tuning.jump_volume)
@@ -89,8 +91,16 @@ func _on_took_off(by_jump: bool) -> void:
 
 func _on_landed(fall_speed: float) -> void:
 	var weight: float = LandingBend.weight(fall_speed, _tuning)
+	if weight == 0.0 and not _jumped:  # off something low: a footstep, no thud and no dust
+		_play_step(_sounds.land_softly(_velocity.length()))
+		return
 	_puff(Vector3.ZERO, _tuning.dust_land_size * weight)
 	_play(LAND, _tuning.landing_volume * _sounds.land(weight))
+
+
+func _play_step(loudness: float) -> void:
+	if loudness > 0.0:
+		_play(STEPS[_sounds.pick(STEPS.size())], _tuning.footstep_volume * loudness)
 
 
 ## Makes dust at the feet, thrown toward `push` (all round if that is zero).

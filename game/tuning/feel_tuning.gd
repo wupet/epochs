@@ -70,7 +70,8 @@ static var _shared: FeelTuning = null
 @export_range(0.05, 1.0, 0.01, "suffix:s") var jump_fall_time: float = 0.24
 ## The fastest a fall gets, in metres per second.
 @export_range(5.0, 60.0, 0.5, "suffix:m/s") var max_fall_speed: float = 25.0
-## How long a jump pressed too early still counts, in seconds: before landing, or during a sidestep.
+## How long a jump pressed before landing still counts, in seconds. One pressed during a sidestep always
+## waits for its end.
 @export_range(0.0, 0.5, 0.01, "suffix:s") var jump_buffer_time: float = 0.1
 ## How long after running off an edge a jump still counts, in seconds.
 @export_range(0.0, 0.5, 0.01, "suffix:s") var jump_coyote_time: float = 0.1
@@ -145,7 +146,8 @@ static var _shared: FeelTuning = null
 @export_range(0.0, 1.0, 0.01) var jump_volume: float = 0.35
 ## How loud the scuff of a stop or a sharp turn is.
 @export_range(0.0, 1.0, 0.01) var scuff_volume: float = 0.3
-## A landing no faster than this has no weight: no knee-bend and no dust. Dropping off a step of
+## A landing no faster than this has no weight: no knee-bend and no dust, and without a jump it
+## sounds like a footstep. Dropping off a step of
 ## step_height lands at 5.8 m/s, a jump on the flat at 10.
 @export_range(0.0, 20.0, 0.1, "suffix:m/s") var landing_least_speed: float = 5.6
 ## A landing this fast has full weight: the deepest knee-bend, the most dust, the loudest thud.
@@ -160,6 +162,9 @@ static var _shared: FeelTuning = null
 @export_range(0.0, 0.5, 0.01, "suffix:s") var air_blend_time: float = 0.07
 ## The same for going off an edge without a jump. Slower, so the legs don't snap out of the stride.
 @export_range(0.0, 0.5, 0.01, "suffix:s") var fall_blend_time: float = 0.15
+## How long a fall off an edge goes on before the legs leave the stride, so running over a low rock
+## doesn't fling the arms out. Jumps don't wait.
+@export_range(0.0, 0.5, 0.01, "suffix:s") var fall_pose_delay: float = 0.1
 ## Seconds for the legs to change from the air pose back to running or standing after a landing.
 @export_range(0.0, 0.5, 0.01, "suffix:s") var landing_blend_time: float = 0.12
 ## The fall speed at which the legs have reached out for the ground after a jump.

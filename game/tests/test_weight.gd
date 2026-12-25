@@ -178,6 +178,86 @@ func test_the_feet_do_not_jump_after_a_short_drop() -> void:
 			release_all()
 
 
+## Runs from `start` for `count` ticks. Returns the fastest fall, in m/s.
+func _run_off(start: Vector3, yaw: float, modifier: float, count: int) -> float:
+	await stand(start, yaw)
+	player.speed_modifier = modifier
+	await ticks(12)
+	hold(&"move_forward")
+	await ticks(12)
+	_listen()
+	var fastest: float = 0.0
+	for i: int in range(count):
+		await ticks(1)
+		fastest = maxf(fastest, -player.vertical_speed())
+	release_all()
+	return fastest
+
+
+func test_running_over_a_low_rock_is_only_footsteps() -> void:
+	for modifier: float in [0.5, 1.0, 1.5]:
+		for back: float in [0.0, 0.4, 0.8]:
+			var pose: Array[float] = [0.0]
+			var watch: Callable = func() -> void: pose[0] = maxf(pose[0], player._model._air.weight)
+			_skeleton.skeleton_updated.connect(watch)
+			var fell: float = await _run_off(Vector3(-13.4, 0.0, -1.5 + back), 0.0, modifier, roundi(50.0 / modifier))
+			_skeleton.skeleton_updated.disconnect(watch)
+			var label: String = "at %sx from %s: fell at %.1f, pose %.2f, %s" % [modifier, back, fell, pose[0], _heard]
+			gut.p(label)
+			assert_lt(player.global_position.z, -4.6, "over it %s" % label)
+			assert_eq(_steps(), _heard.size(), label)
+			assert_gt(_steps(), 1, label)
+			assert_lt(pose[0], 0.25, "the arms stay in the stride %s" % label)
+			assert_eq(_dust(), 0, label)
+
+
+func test_a_real_drop_still_lands_with_a_thud_and_dust() -> void:
+	# The 0.9 m platform off its side, and the 2 m ledge.
+	for run: Array in [[Vector3(10.1, 0.9, 0.0), 0.0], [Vector3(14.0, 2.0, -9.4), 180.0]]:
+		await stand(run[0] as Vector3, run[1] as float)
+		await ticks(12)
+		hold(&"move_forward")
+		while player.is_grounded():
+			await ticks(1)
+		_listen()
+		var highest: float = 0.0
+		while not player.is_grounded():
+			await ticks(1)
+			highest = maxf(highest, player._model._air.weight)
+		await ticks(2)
+		gut.p("from %s: pose %.2f, %s" % [run[0], highest, _heard])
+		assert_eq(_heard, ["land"] as Array[String])
+		assert_gt(_dust(), 0)
+		assert_gt(highest, 0.5, "the legs reach for the ground")
+		release_all()
+
+
+func test_a_jump_up_onto_something_still_lands() -> void:
+	await stand(OPEN_FLOOR)
+	player.request_jump()
+	await ticks(3)
+	_listen()
+	player.landed.emit(3.0)
+	await ticks(2)
+	assert_eq(_heard, ["land"] as Array[String])
+
+
+func test_every_standing_backstep_makes_one_step_sound() -> void:
+	for wait: int in [0, 7, 30]:
+		await stand(OPEN_FLOOR)
+		await ticks(12)
+		_listen()
+		for i: int in range(5):
+			player.request_sidestep()
+			await ticks(2)
+			while player._sidestep.state != Sidestep.State.READY:
+				await ticks(1)
+			await ticks(wait)
+			gut.p("wait %d, sidestep %d: %s at %s" % [wait, i, _heard, _heard_at])
+		await ticks(40)
+		assert_eq(_steps(), 5, "%s with %d ticks between" % [_heard, wait])
+
+
 func test_standing_settling_and_f5_are_silent_and_leave_nothing() -> void:
 	await stand(OPEN_FLOOR)
 	_listen()

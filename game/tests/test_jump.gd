@@ -178,12 +178,23 @@ func test_nothing_to_jump_from_at_the_start_or_after_a_reset() -> void:
 
 
 func test_a_press_during_a_sidestep_waits_for_its_end() -> void:
-	for early: int in range(1, 10):
+	for early: int in range(1, 30):
 		_jump.reset()
 		_wait(3, true, false)
 		_jump.press()
 		assert_false(_wait(early, true, false), "not during the step")
-		assert_eq(_tick(true, true), early <= 6, "pressed %d ticks before the end" % early)
+		assert_true(_tick(true, true), "pressed %d ticks before the end" % early)
+		assert_false(_wait(20, true), "once")
+
+
+func test_a_press_during_a_sidestep_off_an_edge_runs_out_in_the_air() -> void:
+	for falling: int in range(1, 10):
+		_jump.reset()
+		_tick(true)
+		_jump.press()
+		_wait(12, false, false)  # too long past the edge for a late jump
+		assert_false(_wait(falling, false), "not in the air")
+		assert_eq(_tick(true), falling <= 6, "landing %d ticks after the step" % falling)
 
 
 func test_times_of_zero_still_allow_an_ordinary_jump() -> void:

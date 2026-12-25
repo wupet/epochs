@@ -20,6 +20,7 @@ var reach: float = 0.0
 
 var _tuning: FeelTuning
 var _rose: bool = false  # whether this flight went up, so it was a jump
+var _falling: float = 0.0  # seconds since going off an edge without a jump
 
 
 func _init(tuning: FeelTuning) -> void:
@@ -28,6 +29,7 @@ func _init(tuning: FeelTuning) -> void:
 
 ## Moves on by `delta` seconds, once per drawn frame. `vertical_speed` is positive while rising.
 func advance(delta: float, in_air: bool, vertical_speed: float) -> void:
+	_falling = _falling + delta if in_air and vertical_speed <= 0.0 and not _rose else 0.0
 	var change: float = delta / maxf(_tuning.air_blend_time, 0.001)
 	var fresh: bool = weight == 0.0
 	if not in_air:
@@ -36,7 +38,14 @@ func advance(delta: float, in_air: bool, vertical_speed: float) -> void:
 		return
 	if vertical_speed > 0.0:
 		_rose = true
-	weight = move_toward(weight, 1.0, change if _rose else delta / maxf(_tuning.fall_blend_time, 0.001))
+	if _rose:
+		weight = move_toward(weight, 1.0, change)
+	else:  # a short fall off something low leaves the stride alone
+		var due: float = clampf(_falling - _tuning.fall_pose_delay, 0.0, delta)
+		if due == 0.0:
+			weight = move_toward(weight, 0.0, delta / maxf(_tuning.landing_blend_time, 0.001))
+			return
+		weight = move_toward(weight, 1.0, due / maxf(_tuning.fall_blend_time, 0.001))
 	# A jump loses its speed evenly, so the speed says how far through the rise it is.
 	var take_off_speed: float = 2.0 * _tuning.jump_height / _tuning.jump_rise_time
 	var risen: float = 1.0 - clampf(vertical_speed / take_off_speed, 0.0, 1.0)
@@ -59,3 +68,4 @@ func reset() -> void:
 	rise_at = PUSH_OFF_AT
 	reach = 0.0
 	_rose = false
+	_falling = 0.0
