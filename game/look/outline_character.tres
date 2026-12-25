@@ -6,3 +6,4 @@
 shader = ExtResource("1_shader")
 shader_parameter/thickness = 3.0
 shader_parameter/max_width = 0.02
+shader_parameter/push_back = 1.6
