@@ -1,15 +1,18 @@
 extends GutTest
 ## Tests for FeelTuning and feel.tres.
+## Peter tunes and saves feel.tres while playing, so nothing here pins a tuned value: the tests
+## check that the file loads, that every value is inside its declared range, that every exported
+## property is stored explicitly, and that the shared instance, the restore and the writer agree
+## with what is read fresh from the file.
 
 const TUNING_PATH: String = "res://tuning/feel.tres"
-const EXPECTED_NAMES: Array[String] = [
-	"move_speed", "acceleration", "deceleration", "turn_speed_deg", "walk_run_blend_speed",
-	"sidestep_distance", "sidestep_duration", "sidestep_recovery",
-	"sidestep_lean_deg", "sidestep_lean_in_time", "sidestep_lean_out_time",
-	"mouse_sensitivity", "pitch_min_deg", "pitch_max_deg", "camera_follow_speed",
-	"camera_distance", "camera_distance_min", "camera_distance_max", "camera_zoom_step",
-	"camera_collision_margin", "camera_return_speed",
-]
+const SAVE_PATH: String = "user://test_feel_tuning_save.tres"
+
+
+func after_each() -> void:
+	# Put the shared instance back to the file's values and remove the test file.
+	FeelTuning.restore_shared_from_disk()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
 
 
 ## The tuning values: script variables that are stored (the @export ones).
@@ -22,13 +25,28 @@ func _tuning_properties() -> Array[Dictionary]:
 	return out
 
 
-func test_the_expected_values_exist() -> void:
-	var names: Array[String] = []
+func _fresh(path: String) -> FeelTuning:
+	return ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE) as FeelTuning
+
+
+## A value inside the property's range and different from `current`.
+func _other_value(p: Dictionary, current: float) -> float:
+	var parts: PackedStringArray = (p["hint_string"] as String).split(",")
+	var lo: float = parts[0].to_float()
+	var hi: float = parts[1].to_float()
+	return lo if absf(current - lo) > absf(current - hi) else hi
+
+
+func _assert_explicit(text: String, label: String) -> void:
+	var regex: RegEx = RegEx.new()
 	for p: Dictionary in _tuning_properties():
-		names.append(p["name"] as String)
-	for n: String in EXPECTED_NAMES:
-		assert_has(names, n, "FeelTuning has " + n)
-	assert_eq(names.size(), EXPECTED_NAMES.size(), "no unexpected values (update EXPECTED_NAMES when adding one)")
+		var n: String = p["name"] as String
+		regex.compile("(?m)^%s = [-+0-9.eE]+\\r?$" % n)
+		assert_not_null(regex.search(text), "%s has a line for %s" % [label, n])
+
+
+func test_there_are_tuning_values() -> void:
+	assert_gt(_tuning_properties().size(), 0)
 
 
 func test_every_value_is_a_float_with_a_range() -> void:
@@ -37,50 +55,12 @@ func test_every_value_is_a_float_with_a_range() -> void:
 		assert_eq(p["hint"] as int, PROPERTY_HINT_RANGE, "%s has @export_range" % p["name"])
 
 
-func test_feel_tres_stores_every_value_explicitly() -> void:
-	# Godot leaves out values equal to the script default when it saves, so a file written by hand
-	# (and checked here) lists all of them, and a later change to a script default can't change the feel.
-	var text: String = FileAccess.get_file_as_string(TUNING_PATH)
-	assert_ne(text, "", "feel.tres is readable")
-	var regex: RegEx = RegEx.new()
-	for n: String in EXPECTED_NAMES:
-		regex.compile("(?m)^%s = [-0-9.]+$" % n)
-		assert_not_null(regex.search(text), "feel.tres has a line for %s" % n)
-
-
-func test_feel_tres_loads_with_the_starting_values() -> void:
-	var t: FeelTuning = ResourceLoader.load(TUNING_PATH, "", ResourceLoader.CACHE_MODE_IGNORE) as FeelTuning
-	assert_not_null(t, "feel.tres loads as a FeelTuning")
-	assert_eq(t.move_speed, 5.5)
-	assert_eq(t.acceleration, 27.5)
-	assert_eq(t.deceleration, 36.0)
-	assert_eq(t.turn_speed_deg, 720.0)
-	assert_eq(t.walk_run_blend_speed, 2.5)
-	assert_eq(t.sidestep_distance, 2.2)
-	assert_eq(t.sidestep_duration, 0.22)
-	assert_eq(t.sidestep_recovery, 0.35)
-	assert_eq(t.sidestep_lean_deg, 16.0)
-	assert_eq(t.sidestep_lean_in_time, 0.07)
-	assert_eq(t.sidestep_lean_out_time, 0.18)
-	assert_eq(t.mouse_sensitivity, 0.12)
-	assert_eq(t.pitch_min_deg, -60.0)
-	assert_eq(t.pitch_max_deg, 35.0)
-	assert_eq(t.camera_distance, 4.5)
-	assert_eq(t.camera_distance_min, 2.0)
-	assert_eq(t.camera_distance_max, 8.0)
-	assert_eq(t.camera_zoom_step, 0.5)
-
-
-func test_feel_tres_matches_the_script_defaults() -> void:
-	var from_file: FeelTuning = ResourceLoader.load(TUNING_PATH, "", ResourceLoader.CACHE_MODE_IGNORE) as FeelTuning
-	var defaults: FeelTuning = FeelTuning.new()
-	for p: Dictionary in _tuning_properties():
-		var n: String = p["name"] as String
-		assert_eq(from_file.get(n), defaults.get(n), "%s: file and script default agree" % n)
+func test_feel_tres_loads() -> void:
+	assert_not_null(_fresh(TUNING_PATH), "feel.tres loads as a FeelTuning")
 
 
 func test_every_value_in_feel_tres_is_inside_its_range() -> void:
-	var t: FeelTuning = ResourceLoader.load(TUNING_PATH, "", ResourceLoader.CACHE_MODE_IGNORE) as FeelTuning
+	var t: FeelTuning = _fresh(TUNING_PATH)
 	for p: Dictionary in _tuning_properties():
 		var parts: PackedStringArray = (p["hint_string"] as String).split(",")
 		var lo: float = parts[0].to_float()
@@ -89,38 +69,95 @@ func test_every_value_in_feel_tres_is_inside_its_range() -> void:
 		assert_between(v, lo, hi, "%s = %s is in [%s, %s]" % [p["name"], v, lo, hi])
 
 
-func test_the_values_make_sense_together() -> void:
-	var t: FeelTuning = ResourceLoader.load(TUNING_PATH, "", ResourceLoader.CACHE_MODE_IGNORE) as FeelTuning
-	assert_lt(t.pitch_min_deg, t.pitch_max_deg)
-	assert_true(t.camera_distance_min <= t.camera_distance)
-	assert_true(t.camera_distance <= t.camera_distance_max)
-	assert_gt(t.deceleration, t.acceleration, "stopping is slightly faster than starting")
-	assert_lt(t.walk_run_blend_speed, t.move_speed, "the run is reached before top speed")
+func test_feel_tres_stores_every_property_explicitly() -> void:
+	# Godot leaves out values equal to the script default when it saves, so the file lists all of
+	# them and a later change to a script default can't change the feel.
+	var text: String = FileAccess.get_file_as_string(TUNING_PATH)
+	assert_ne(text, "", "feel.tres is readable")
+	_assert_explicit(text, "feel.tres")
 
 
-func test_load_shared_returns_the_same_instance() -> void:
+func test_load_shared_returns_the_same_instance_with_the_files_values() -> void:
 	var a: FeelTuning = FeelTuning.load_shared()
 	var b: FeelTuning = FeelTuning.load_shared()
 	assert_not_null(a)
 	assert_same(a, b)
+	var file: FeelTuning = _fresh(TUNING_PATH)
+	for p: Dictionary in _tuning_properties():
+		var n: String = p["name"] as String
+		assert_eq(a.get(n), file.get(n), "%s matches the file" % n)
 
 
 func test_restore_puts_the_file_values_back_into_the_same_instance() -> void:
 	var shared: FeelTuning = FeelTuning.load_shared()
-	var original_speed: float = shared.move_speed
-	shared.move_speed = 9.0
-	shared.camera_distance = 7.0
+	var file: FeelTuning = _fresh(TUNING_PATH)
+	for p: Dictionary in _tuning_properties():
+		var n: String = p["name"] as String
+		shared.set(n, _other_value(p, shared.get(n) as float))
+		assert_ne(shared.get(n), file.get(n), "%s was changed" % n)
 	FeelTuning.restore_shared_from_disk()
 	assert_same(FeelTuning.load_shared(), shared, "same object, not a replacement")
-	assert_eq(shared.move_speed, original_speed)
-	assert_eq(shared.camera_distance, 4.5)
-	assert_eq(shared.move_speed, 5.5)
+	for p: Dictionary in _tuning_properties():
+		var n: String = p["name"] as String
+		assert_eq(shared.get(n), file.get(n), "%s restored" % n)
 
 
-func test_shared_instance_is_not_the_cached_resource() -> void:
-	# Editing the shared instance must not edit what a plain load() hands to anyone else.
+func test_editing_the_shared_instance_does_not_edit_the_cached_resource() -> void:
 	var shared: FeelTuning = FeelTuning.load_shared()
-	shared.move_speed = 9.0
+	var file: FeelTuning = _fresh(TUNING_PATH)
+	var props: Array[Dictionary] = _tuning_properties()
+	shared.set(props[0]["name"] as String, _other_value(props[0], shared.get(props[0]["name"] as String) as float))
 	var plain: FeelTuning = load(TUNING_PATH) as FeelTuning
-	assert_eq(plain.move_speed, 5.5)
-	FeelTuning.restore_shared_from_disk()
+	assert_eq(plain.get(props[0]["name"] as String), file.get(props[0]["name"] as String))
+
+
+# --- save_shared ---
+
+func test_save_shared_writes_every_value_explicitly_and_reads_back_the_same() -> void:
+	var shared: FeelTuning = FeelTuning.load_shared()
+	var expected: Dictionary = {}
+	for p: Dictionary in _tuning_properties():
+		var n: String = p["name"] as String
+		var v: float = _other_value(p, shared.get(n) as float)
+		shared.set(n, v)
+		expected[n] = v
+	assert_eq(FeelTuning.save_shared(SAVE_PATH), OK)
+	var loaded: FeelTuning = _fresh(SAVE_PATH)
+	assert_not_null(loaded, "the saved file loads")
+	for n: String in expected:
+		assert_eq(loaded.get(n), expected[n], "%s survived the save" % n)
+	_assert_explicit(FileAccess.get_file_as_string(SAVE_PATH), "saved file")
+
+
+func test_save_shared_writes_values_equal_to_the_script_default() -> void:
+	# Godot's own saver would leave these out. Ours must not.
+	var shared: FeelTuning = FeelTuning.load_shared()
+	var defaults: FeelTuning = FeelTuning.new()
+	shared.copy_values_from(defaults)
+	assert_eq(FeelTuning.save_shared(SAVE_PATH), OK)
+	_assert_explicit(FileAccess.get_file_as_string(SAVE_PATH), "saved file")
+
+
+func test_save_shared_keeps_the_header_and_script_reference() -> void:
+	assert_eq(FeelTuning.save_shared(SAVE_PATH), OK)
+	var original: PackedStringArray = FileAccess.get_file_as_string(TUNING_PATH).split("\n")
+	var saved: PackedStringArray = FileAccess.get_file_as_string(SAVE_PATH).split("\n")
+	assert_string_contains(original[0], "uid=\"uid://", "feel.tres has a uid in its header")
+	assert_eq(saved[0], original[0], "header line (type, script class, uid) kept")
+	assert_eq(saved[2], original[2], "script ext_resource line kept")
+	assert_true(saved.has("[resource]"))
+
+
+func test_save_shared_can_overwrite_an_existing_file() -> void:
+	var shared: FeelTuning = FeelTuning.load_shared()
+	var props: Array[Dictionary] = _tuning_properties()
+	var n: String = props[0]["name"] as String
+	assert_eq(FeelTuning.save_shared(SAVE_PATH), OK)
+	var second: float = _other_value(props[0], shared.get(n) as float)
+	shared.set(n, second)
+	assert_eq(FeelTuning.save_shared(SAVE_PATH), OK)
+	assert_eq(_fresh(SAVE_PATH).get(n), second)
+
+
+func test_save_shared_reports_an_error_for_a_bad_path() -> void:
+	assert_ne(FeelTuning.save_shared("user://no_such_folder_for_feel/feel.tres"), OK)

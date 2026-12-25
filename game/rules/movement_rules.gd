@@ -30,16 +30,35 @@ static func camera_relative_direction(input: Vector2, camera_yaw: float) -> Vect
 
 ## The horizontal velocity for the next tick. `current` and the result are horizontal only (y is
 ## ignored and returned as 0). The target is `direction` (unit or zero) times the effective speed.
-## Acceleration and deceleration are scaled by `modifier`, so reaching full speed (or stopping)
-## takes the same time at any modifier. Slowing down (no input, or a lower target speed) uses
-## the deceleration; everything else uses the acceleration. Never overshoots the target.
+## Never overshoots the target.
+##
+## Acceleration and deceleration are scaled so that reaching full speed (or stopping from it)
+## takes the same time at any modifier:
+##   - Normally the scale is `modifier`: the top speed is base x modifier, so a rate of
+##     acceleration x modifier covers it in base / acceleration seconds at any modifier.
+##   - If the player is going faster than the top speed for the modifier (the modifier just
+##     dropped, to a slow or to 0), the scale is max(modifier, 1, speed / base) instead. A rate
+##     scaled by the modifier alone would freeze (modifier 0) or crawl (a strong slow). A rate
+##     scaled by the speed alone (speed / base) would fall as the player slows and leave an
+##     endless exponential tail, never reaching a stop. The floor of 1 keeps the rate constant
+##     once the speed is below `base`, so the braking is linear and ends in finite time. At a
+##     speed above `base` (a 1.5x runner) the rate is proportionally higher, matching that
+##     runner's normal stop. The only cost is a step in the rate where the speed falls back to
+##     the modifier's top speed.
+##   - Slowing down (no input, or a target below the current speed) uses the deceleration;
+##     everything else uses the acceleration.
 static func next_velocity(current: Vector3, direction: Vector3, tuning: FeelTuning, modifier: float, delta: float) -> Vector3:
 	var flat: Vector3 = Vector3(current.x, 0.0, current.z)
-	var speed: float = effective_speed(tuning.move_speed, modifier)
-	var target: Vector3 = Vector3(direction.x, 0.0, direction.z) * speed
-	var slowing: bool = target.length() < flat.length() - EPSILON
+	var m: float = maxf(modifier, 0.0)
+	var top_speed: float = effective_speed(tuning.move_speed, m)
+	var target: Vector3 = Vector3(direction.x, 0.0, direction.z) * top_speed
+	var speed: float = flat.length()
+	var slowing: bool = target.length() < speed - EPSILON
 	var rate: float = tuning.deceleration if slowing else tuning.acceleration
-	return flat.move_toward(target, rate * maxf(modifier, 0.0) * delta)
+	var scale: float = m
+	if speed > top_speed + EPSILON:
+		scale = maxf(m, maxf(1.0, speed / maxf(tuning.move_speed, EPSILON)))
+	return flat.move_toward(target, rate * scale * delta)
 
 
 ## Turns `current_yaw` toward the facing for `direction` at up to `turn_speed_deg` degrees per

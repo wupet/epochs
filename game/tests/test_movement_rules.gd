@@ -150,12 +150,80 @@ func test_velocity_changing_direction_moves_straight_toward_new_target() -> void
 	assert_almost_eq(v, Vector3(4.11612, 0, 0.88388), Vector3(0.0001, 0.0001, 0.0001))
 
 
-func test_velocity_slowing_to_a_lower_target_uses_deceleration() -> void:
-	# Running at 7.5 (1.5x) and the modifier drops to 0.5x (target 2.5): the speed falls at
-	# deceleration x 0.5 = 20 m/s2, so 1.25 per 1/16 s tick: 7.5 -> 6.25.
+func test_velocity_slowing_to_a_lower_target_decelerates_at_the_speed_it_has() -> void:
+	# Running at 7.5 (1.5x, speed/base = 1.5) and the modifier drops to 0.5x (target 2.5): the
+	# deceleration is scaled by max(0.5, 1, 1.5) = 1.5, so 40 * 1.5 = 60 m/s2, 3.75 per 1/16 s tick.
 	var t: FeelTuning = _tuning(5.0, 20.0, 40.0)
 	var v: Vector3 = MovementRules.next_velocity(Vector3(7.5, 0, 0), Vector3(1, 0, 0), t, 0.5, 0.0625)
-	assert_almost_eq(v.x, 6.25, 0.0001)
+	assert_almost_eq(v.x, 3.75, 0.0001)
+
+
+func test_velocity_modifier_dropping_to_zero_stops_as_fast_as_a_normal_stop() -> void:
+	# Full speed 5 m/s, modifier drops to 0: deceleration scale max(0, 1, 1) = 1 -> 2.5 per tick,
+	# stopped in 2 ticks, the same as the normal stop at 1x (not frozen, not drifting).
+	var t: FeelTuning = _tuning(5.0, 20.0, 40.0)
+	var v: Vector3 = Vector3(5, 0, 0)
+	v = MovementRules.next_velocity(v, Vector3(1, 0, 0), t, 0.0, 0.0625)
+	assert_almost_eq(v.x, 2.5, 0.0001)
+	v = MovementRules.next_velocity(v, Vector3(1, 0, 0), t, 0.0, 0.0625)
+	assert_eq(v, Vector3.ZERO)
+
+
+func test_velocity_modifier_dropping_to_point_one_brakes_hard_then_holds_the_slow_speed() -> void:
+	# Target is 0.5 m/s. Overspeed brakes at scale 1 (2.5 per tick): 5 -> 2.5 -> 0.5 (arrives, no
+	# undershoot), then holds 0.5.
+	var t: FeelTuning = _tuning(5.0, 20.0, 40.0)
+	var v: Vector3 = Vector3(5, 0, 0)
+	v = MovementRules.next_velocity(v, Vector3(1, 0, 0), t, 0.1, 0.0625)
+	assert_almost_eq(v.x, 2.5, 0.0001)
+	v = MovementRules.next_velocity(v, Vector3(1, 0, 0), t, 0.1, 0.0625)
+	assert_almost_eq(v.x, 0.5, 0.0001)
+	v = MovementRules.next_velocity(v, Vector3(1, 0, 0), t, 0.1, 0.0625)
+	assert_almost_eq(v.x, 0.5, 0.0001)
+
+
+func test_velocity_modifier_dropping_to_point_one_with_no_input_also_stops_promptly() -> void:
+	var t: FeelTuning = _tuning(5.0, 20.0, 40.0)
+	var v: Vector3 = Vector3(5, 0, 0)
+	v = MovementRules.next_velocity(v, Vector3.ZERO, t, 0.1, 0.0625)
+	assert_almost_eq(v.x, 2.5, 0.0001)
+	v = MovementRules.next_velocity(v, Vector3.ZERO, t, 0.1, 0.0625)
+	assert_eq(v, Vector3.ZERO, "2.5 m/s is still above the 0.5 top speed, so it brakes at scale 1 and stops")
+
+
+func test_velocity_dropping_from_fast_to_zero_modifier_stops_in_finite_time() -> void:
+	# From 7.5 m/s (1.5x) to modifier 0: 7.5 -> 3.75 (scale 1.5: 60 m/s2) -> 1.25 (scale 1: 2.5 per
+	# tick) -> 0. Three ticks, and no exponential tail.
+	var t: FeelTuning = _tuning(5.0, 20.0, 40.0)
+	var v: Vector3 = Vector3(7.5, 0, 0)
+	var expected: Array[float] = [3.75, 1.25, 0.0]
+	for e: float in expected:
+		v = MovementRules.next_velocity(v, Vector3.ZERO, t, 0.0, 0.0625)
+		assert_almost_eq(v.x, e, 0.0001)
+
+
+func test_velocity_always_stops_in_finite_time_at_any_modifier_drop() -> void:
+	# Whatever the speed and the new modifier, with no input the speed reaches exactly 0 within
+	# 1 s (60 ticks): a rate that fell with the speed would leave an endless tail.
+	var t: FeelTuning = _tuning(5.0, 20.0, 40.0)
+	for start_ratio: float in [0.1, 0.5, 1.0, 1.5]:
+		for m: float in [0.0, 0.05, 0.1, 0.5, 1.0, 1.5]:
+			var v: Vector3 = Vector3(5.0 * start_ratio, 0, 0)
+			var ticks: int = 0
+			while v.length() > 0.0 and ticks < 60:
+				v = MovementRules.next_velocity(v, Vector3.ZERO, t, m, 1.0 / 60.0)
+				ticks += 1
+			assert_eq(v, Vector3.ZERO, "stopped from %sx speed with modifier %s" % [start_ratio, m])
+
+
+func test_velocity_a_slow_modifier_still_accelerates_to_its_slow_speed() -> void:
+	# Modifier 0.1 from rest: target 0.5 m/s, acceleration 20 * 0.1 = 2 m/s2 -> 0.125 per tick,
+	# arriving after 4 ticks. Not frozen.
+	var t: FeelTuning = _tuning(5.0, 20.0, 40.0)
+	var v: Vector3 = Vector3.ZERO
+	for i: int in 4:
+		v = MovementRules.next_velocity(v, Vector3(1, 0, 0), t, 0.1, 0.0625)
+	assert_almost_eq(v.x, 0.5, 0.0001)
 
 
 func test_velocity_ignores_vertical_component() -> void:

@@ -92,8 +92,47 @@ func copy_values_from(other: FeelTuning) -> void:
 			set(n, other.get(n))
 
 
+## Writes the shared instance to `path` (default feel.tres) as text, with every value explicit.
+## (ResourceSaver leaves out values equal to the script default; this does not.) The header line
+## (type, script class, uid), the script reference and everything before [resource] are kept from
+## feel.tres. It writes a temporary file first and then moves it into place, so a failed save
+## never leaves a half-written file. Returns OK or an Error.
+static func save_shared(path: String = TUNING_PATH) -> Error:
+	var template: PackedStringArray = FileAccess.get_file_as_string(TUNING_PATH).split("\n")
+	var lines: PackedStringArray = PackedStringArray()
+	var found_script: bool = false
+	for line: String in template:
+		var clean: String = line.trim_suffix("\r")
+		lines.append(clean)
+		if clean.begins_with("script = "):
+			found_script = true
+			break
+	if not found_script:
+		push_error("feel.tres has no 'script = ' line to keep; cannot save")
+		return ERR_FILE_CORRUPT
+	var tuning: FeelTuning = load_shared()
+	for p: Dictionary in tuning.get_property_list():
+		var usage: int = p["usage"] as int
+		if (usage & PROPERTY_USAGE_SCRIPT_VARIABLE) != 0 and (usage & PROPERTY_USAGE_STORAGE) != 0:
+			var n: String = p["name"] as String
+			lines.append("%s = %s" % [n, var_to_str(tuning.get(n))])
+	var tmp_path: String = path + ".tmp"
+	var file: FileAccess = FileAccess.open(tmp_path, FileAccess.WRITE)
+	if file == null:
+		return FileAccess.get_open_error()
+	file.store_string("\n".join(lines) + "\n")
+	var write_error: Error = file.get_error()
+	file.close()
+	if write_error != OK:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_path))
+		return write_error
+	return DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp_path), ProjectSettings.globalize_path(path))
+
+
 static func _load_from_disk() -> FeelTuning:
 	# Ignore the resource cache so a reload really re-reads the file.
 	var t: FeelTuning = ResourceLoader.load(TUNING_PATH, "", ResourceLoader.CACHE_MODE_IGNORE) as FeelTuning
-	assert(t != null, "feel.tres must load as a FeelTuning")
+	if t == null:
+		push_error("feel.tres did not load as a FeelTuning; using the script defaults instead")
+		return FeelTuning.new()
 	return t

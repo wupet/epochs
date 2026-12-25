@@ -282,16 +282,18 @@ func test_lean_when_the_step_is_shorter_than_the_in_time() -> void:
 
 
 func test_lean_is_continuous_and_stays_between_0_and_1() -> void:
-	# The steepest part of the easing is 1.5 / 0.08 = 18.75 per second, so a 1/144 s tick can move
-	# it by at most 0.13. Anything bigger would be a jump.
+	# The steepest part of the easing is 1.5 / in_time = 18.75 per second, so one tick of dt seconds
+	# moves the lean by at most 18.75 * dt (a 1% allowance for rounding). At 144 ticks per second
+	# that is 0.13, at 240 it is 0.078: a jump of 0.2 would fail both.
 	for duration: float in [0.25, 0.05]:
 		_tuning.sidestep_duration = duration
-		for rate: int in RATES:
+		for rate: int in [144, 240]:
 			var s: Sidestep = _new()
 			s.try_start(RIGHT, FORWARD)
 			var dt: float = 1.0 / float(rate)
 			var prev: float = s.lean_amount()
-			var max_step: float = 1.5 / 0.08 * dt + 0.001
+			var max_step: float = 1.5 / 0.08 * dt * 1.01
+			assert_lt(max_step, 0.14, "the bound is tight enough to catch a 0.2 jump")
 			for i: int in rate * 2:
 				s.advance(dt)
 				var now: float = s.lean_amount()
@@ -329,3 +331,83 @@ func test_lean_direction_follows_the_latest_step() -> void:
 	assert_eq(s.step_direction, RIGHT, "the last step's direction is kept after it ends")
 	s.try_start(Vector3(-1, 0, 0), FORWARD)
 	assert_eq(s.step_direction, Vector3(-1, 0, 0))
+
+
+# --- lean on a restart (recovery shorter than the lean-out) ---
+
+## A tuning where a new step can start while the last lean is still easing out.
+func _overlapping_tuning() -> void:
+	_tuning.sidestep_recovery = 0.1
+	_tuning.sidestep_lean_out_time = 0.5
+
+
+## Starts a step to the right, runs it to 0.4 s (0.15 s after the step ended, recovery over, the
+## lean 0.15 / 0.5 = 0.3 of the way out: 1 - smoothstep(0.3) = 1 - 0.09 * 2.4 = 0.784).
+func _ready_but_still_leaning(rate: int) -> Sidestep:
+	var s: Sidestep = _new()
+	s.try_start(RIGHT, FORWARD)
+	_advance_total(s, 0.4, rate)
+	return s
+
+
+func test_restart_in_the_same_direction_eases_in_from_the_current_lean() -> void:
+	_overlapping_tuning()
+	for rate: int in RATES:
+		var s: Sidestep = _ready_but_still_leaning(rate)
+		assert_eq(s.state, Sidestep.State.READY)
+		assert_almost_eq(s.lean_amount(), 0.784, 0.0001, "mid ease-out, %d/s" % rate)
+		assert_true(s.try_start(RIGHT, FORWARD))
+		assert_almost_eq(s.lean_amount(), 0.784, 0.0001, "no pop at the restart, %d/s" % rate)
+		# Half way through the in time: 0.784 + (1 - 0.784) * 0.5 = 0.892. Then full.
+		_advance_total(s, 0.04, rate)
+		assert_almost_eq(s.lean_amount(), 0.892, 0.0001, "half way in, %d/s" % rate)
+		_advance_total(s, 0.04, rate)
+		assert_almost_eq(s.lean_amount(), 1.0, 0.0001, "full, %d/s" % rate)
+		assert_almost_eq(s.lean_vector(), RIGHT, Vector3(0.0001, 0.0001, 0.0001))
+
+
+func test_restart_in_the_opposite_direction_blends_through_upright() -> void:
+	_overlapping_tuning()
+	var left: Vector3 = Vector3(-1, 0, 0)
+	for rate: int in RATES:
+		var s: Sidestep = _ready_but_still_leaning(rate)
+		assert_true(s.try_start(left, FORWARD))
+		assert_almost_eq(s.lean_vector(), RIGHT * 0.784, Vector3(0.0001, 0.0001, 0.0001), "no pop at the restart, %d/s" % rate)
+		# Half way in: lerp(0.784 right, 1 left, 0.5) = (0.392 - 0.5) = -0.108 in x: leaning slightly left.
+		_advance_total(s, 0.04, rate)
+		assert_almost_eq(s.lean_vector(), Vector3(-0.108, 0, 0), Vector3(0.0001, 0.0001, 0.0001), "half way, %d/s" % rate)
+		assert_almost_eq(s.lean_amount(), 0.108, 0.0001)
+		_advance_total(s, 0.04, rate)
+		assert_almost_eq(s.lean_vector(), left, Vector3(0.0001, 0.0001, 0.0001), "full lean left, %d/s" % rate)
+
+
+func test_restart_is_continuous_every_tick_in_the_same_and_the_opposite_direction() -> void:
+	_overlapping_tuning()
+	for new_direction: Vector3 in [RIGHT, Vector3(-1, 0, 0), Vector3(0, 0, 1)]:
+		for rate: int in [144, 240]:
+			var s: Sidestep = _ready_but_still_leaning(rate)
+			var dt: float = 1.0 / float(rate)
+			var before: Vector3 = s.lean_vector()
+			s.try_start(new_direction, FORWARD)
+			# Biggest move per tick: the gap to the new lean, eased at up to 1.5 / 0.08 per second.
+			var gap: float = (new_direction - before).length()
+			var max_step: float = gap * 1.5 / 0.08 * dt * 1.01 + 0.0005
+			assert_lt(max_step, 0.14 if new_direction == RIGHT else 0.25, "bound is tight")
+			var prev: Vector3 = s.lean_vector()
+			assert_lt((prev - before).length(), 0.0005, "start of the step: no pop")
+			for i: int in rate:
+				s.advance(dt)
+				var now: Vector3 = s.lean_vector()
+				assert_lt((now - prev).length(), max_step, "no jump, direction %s, %d/s, tick %d" % [new_direction, rate, i])
+				assert_lt(now.length(), 1.0001, "never more than 1")
+				assert_almost_eq(s.lean_amount(), now.length(), 0.0001, "amount is the length of the vector")
+				prev = now
+
+
+func test_lean_vector_is_zero_before_a_step_and_points_along_the_step() -> void:
+	var s: Sidestep = _new()
+	assert_eq(s.lean_vector(), Vector3.ZERO)
+	s.try_start(Vector3(0, 0, 1), FORWARD)
+	_advance_total(s, 0.1, 60)
+	assert_almost_eq(s.lean_vector(), Vector3(0, 0, 1), Vector3(0.0001, 0.0001, 0.0001))
+	assert_eq(s.lean_vector().y, 0.0, "horizontal")
