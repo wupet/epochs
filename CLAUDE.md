@@ -14,7 +14,7 @@ A single-player-first, third-person 3D fantasy RPG for desktop, with optional co
 
 ## Current phase
 
-The feel test (Godot): see `docs/feel-test-brief.md`. Milestone F.1 (project, camera, movement, look) is approved and being built on `feel-test-f1`. Its spec and plan are in `docs/superpowers/`.
+The feel test (Godot): see `docs/feel-test-brief.md`. Milestone F.1 (project, camera, movement, look) is built on `feel-test-f1` and in playtesting; it is not merged. Its spec and plan are in `docs/superpowers/`; where they disagree, `2026-12-25-feel-test-f1-playtest-1.md` (jump, stepping up, snappier movement) wins.
 
 ## Stack
 
@@ -38,7 +38,8 @@ game/
   tuning/         FeelTuning resource and feel.tres
   rules/          plain scripts with no nodes
   actors/player/  camera/  arena/  ui/  look/   scenes and their scripts
-  assets/         the placeholder character and animations
+  assets/         the placeholder character, animations and sounds
+  tools/          make_sounds.gd, which generates the placeholder sounds
   tests/          GUT tests: test_*.gd
 ```
 
