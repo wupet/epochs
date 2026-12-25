@@ -121,6 +121,9 @@ static var _shared: FeelTuning = null
 ## The camera distance at which the sounds are as loud as set here, in metres. Closer is a little
 ## louder and further is quieter.
 @export_range(1.0, 20.0, 0.5, "suffix:m") var sound_distance: float = 4.5
+## The most a close camera can add to a sound that is at full volume, in decibels. 6 is twice as loud
+## and can crackle.
+@export_range(0.0, 6.0, 0.5, "suffix:dB") var sound_most_boost: float = 3.0
 ## How far each sound's pitch may be off at random, up or down, as a share. Keeps steps from sounding
 ## alike.
 @export_range(0.0, 0.5, 0.01) var sound_pitch_spread: float = 0.07
@@ -134,8 +137,10 @@ static var _shared: FeelTuning = null
 @export_range(0.1, 5.0, 0.1, "suffix:m/s") var footstep_least_speed: float = 0.8
 ## The least time between two sounds of the same foot, in seconds. After a landing it counts for both feet.
 @export_range(0.0, 0.5, 0.01, "suffix:s") var footstep_least_gap: float = 0.2
-## How loud a hard landing is. Softer ones come down to half of it.
+## How loud a hard landing is. Softer ones come down to the next value.
 @export_range(0.0, 1.0, 0.01) var landing_volume: float = 0.9
+## How loud the softest landing is, as a share of a hard one.
+@export_range(0.0, 1.0, 0.05) var landing_soft_volume: float = 0.5
 ## How loud the push-off of a jump is.
 @export_range(0.0, 1.0, 0.01) var jump_volume: float = 0.35
 ## How loud the scuff of a stop or a sharp turn is.

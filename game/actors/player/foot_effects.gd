@@ -33,7 +33,6 @@ var _was_stepping: bool = false
 func _ready() -> void:
 	for i: int in VOICES:
 		var voice: AudioStreamPlayer3D = AudioStreamPlayer3D.new()
-		voice.max_db = 6.0
 		voice.attenuation_filter_cutoff_hz = 20500.0  # off: at these distances air takes no treble away
 		add_child(voice)
 		_voices.append(voice)
@@ -108,6 +107,7 @@ func _play(sound: AudioStream, loudness: float) -> void:
 	_next_voice = (_next_voice + 1) % VOICES
 	voice.stream = sound
 	voice.unit_size = _tuning.sound_distance
+	voice.max_db = _tuning.sound_most_boost
 	voice.volume_db = linear_to_db(loud)
 	voice.pitch_scale = _sounds.pitch()
 	voice.play()

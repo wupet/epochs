@@ -3,9 +3,6 @@ extends RefCounted
 ## Which sounds the feet make and how loud, with no nodes. Volumes are shares: 0 is silent, 1 is the
 ## sound as it was made.
 
-## How loud the softest landing is, as a share of the hardest.
-const SOFTEST_LANDING: float = 0.5
-
 var _tuning: FeelTuning
 var _random: RandomNumberGenerator = RandomNumberGenerator.new()
 var _since: Array[float] = [INF, INF]  # seconds since each foot was last heard
@@ -34,7 +31,7 @@ func step(foot: int, speed: float) -> float:
 ## down in the landing are part of it, so they stay silent.
 func land(weight: float) -> float:
 	_since.fill(0.0)
-	return lerpf(SOFTEST_LANDING, 1.0, clampf(weight, 0.0, 1.0))
+	return lerpf(_tuning.landing_soft_volume, 1.0, clampf(weight, 0.0, 1.0))
 
 
 ## Which of `count` footsteps to play: never the same one twice in a row.

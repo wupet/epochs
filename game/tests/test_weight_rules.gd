@@ -246,7 +246,7 @@ func test_one_landing_of_a_foot_sounds_once() -> void:
 	assert_gt(sounds.step(0, 5.0), 0.0)
 	sounds.advance(0.3)
 	assert_gt(sounds.land(1.0), sounds.land(0.0), "a harder landing is louder")
-	assert_gt(sounds.land(0.0), 0.0)
+	assert_almost_eq(sounds.land(0.0), _tuning.landing_soft_volume, 0.0001)
 	assert_eq(sounds.step(0, 5.0) + sounds.step(1, 5.0), 0.0, "the feet of a landing are the landing")
 	sounds.reset()
 	assert_gt(sounds.step(0, 5.0), 0.0)

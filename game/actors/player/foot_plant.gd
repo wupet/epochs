@@ -83,15 +83,9 @@ func reset() -> void:
 		_grounds[i].reset()
 
 
-## Whether foot 0 or 1 is on the ground and held there.
-func is_planted(foot: int) -> bool:
-	return _locks[foot].state == FootLock.State.PLANTED
-
-
-## Whether foot 0 or 1 is in front of the body, the way it moves.
-func is_in_front(foot: int) -> bool:
-	var ball: Vector3 = get_skeleton().get_bone_global_pose(_legs[foot][3] as int).origin
-	return velocity.dot(get_skeleton().get_global_transform_interpolated() * ball - body.get_global_transform_interpolated().origin) > 0.0
+## How many steps foot 0 or 1 has taken (FootLock.steps).
+func steps_taken(foot: int) -> int:
+	return _locks[foot].steps
 
 
 func _process_modification_with_delta(delta: float) -> void:

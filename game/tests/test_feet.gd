@@ -106,6 +106,28 @@ func test_after_stopping_a_foot_steps_into_place_only_when_it_may() -> void:
 	assert_eq(near.state, FootLock.State.PLANTED, "close enough: it stays")
 
 
+func test_only_coming_down_after_a_swing_is_a_step() -> void:
+	var foot: FootLock = FootLock.new(_tuning)
+	foot.update(Vector3.ZERO, 0.0, true, false, true, TICK)
+	assert_eq(foot.steps, 0, "put down for the first time")
+	for swing: int in [1, 2]:
+		for height: float in [0.02, 0.06, 0.15, 0.2, 0.08, 0.01, 0.0]:
+			foot.update(Vector3.ZERO, height, true, false, true, TICK)
+		assert_eq(foot.steps, swing)
+	for height: float in [0.02, 0.045, 0.04, 0.0]:
+		foot.update(Vector3.ZERO, height, true, false, true, TICK)
+	assert_eq(foot.steps, 2, "hardly off the ground")
+	foot.step(Vector3(0.2, 0, 0))
+	for i: int in 15:
+		foot.update(Vector3.ZERO, 0.0, true, false, true, TICK)
+	assert_eq(foot.state, FootLock.State.PLANTED)
+	assert_eq(foot.steps, 2, "put back in place")
+	foot.update(Vector3.ZERO, 0.2, true, false, true, TICK)
+	foot.reset()
+	foot.update(Vector3.ZERO, 0.0, true, false, true, TICK)
+	assert_eq(foot.steps, 2, "moved elsewhere")
+
+
 func test_nothing_is_held_in_the_air_or_after_a_reset() -> void:
 	var foot: FootLock = FootLock.new(_tuning)
 	foot.update(Vector3.ZERO, 0.0, true, false, true, TICK)

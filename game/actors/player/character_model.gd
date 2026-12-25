@@ -3,7 +3,7 @@ extends Node3D
 ## What the player looks like: facing, lean, legs and animation. It only draws what the player's
 ## body does; nothing here changes the movement.
 
-## Foot 0 or 1 has just come down on the ground in front of the body, as a step does.
+## Foot 0 or 1 has just come down on the ground after a swing, as a step does.
 signal foot_landed(foot: int)
 
 @onready var _tree: AnimationTree = $AnimationTree
@@ -13,7 +13,7 @@ var _tuning: FeelTuning = FeelTuning.load_shared()
 var _leg_twist: LegTwist = null
 var _feet: FootPlant = null
 var _air: AirPose = AirPose.new(_tuning)
-var _planted: Array[bool] = [true, true]  # which feet were on the ground in the last frame
+var _steps: Array[int] = [0, 0]  # how many steps each foot had taken in the last frame
 var _meshes: Array[MeshInstance3D] = []
 var _move_weight: float = 0.0
 var _run_weight: float = 0.0
@@ -66,7 +66,8 @@ func update_motion(ground_speed: float, facing_yaw: float, sidestep: Sidestep, g
 	_wanted_move = 1.0 if stepping else Locomotion.move_weight(ground_speed, blend)
 	_wanted_run = 1.0 if stepping else Locomotion.run_weight(ground_speed, blend)
 	# A start begins with the feet as the idle has them. So does a landing: the air pose ends that way.
-	var landing: bool = grounded and not _feet.grounded and _air.weight > 0.5
+	# After a short fall some of the stride still shows, and moving it on would make the legs jump.
+	var landing: bool = grounded and not _feet.grounded and _air.weight >= 1.0
 	if _wanted_move > 0.0 and not stepping and (_move_weight == 0.0 or landing):
 		_tree.set(&"parameters/phase/seek_request", Locomotion.START_PHASE)
 
@@ -131,15 +132,13 @@ func set_fade(amount: float) -> void:
 				else GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
 
 
-## Says which feet have come down in this frame, once the feet are where they are drawn. A foot that
-## is left far behind in a slow run is picked up and touches down again for a moment before it leaves.
-## That is no step, and nobody would hear it.
+## Says which feet have come down in this frame, once the feet are where they are drawn.
 func _watch_feet() -> void:
-	for foot: int in _planted.size():
-		var planted: bool = _feet.is_planted(foot)
-		if planted and not _planted[foot] and _feet.is_in_front(foot):
+	for foot: int in _steps.size():
+		var steps: int = _feet.steps_taken(foot)
+		if steps != _steps[foot]:
+			_steps[foot] = steps
 			foot_landed.emit(foot)
-		_planted[foot] = planted
 
 
 func _apply_pose(move: float, run: float, cycles: float) -> void:

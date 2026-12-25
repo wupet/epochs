@@ -11,6 +11,7 @@ var _heard: Array[String] = []  # the sounds since _listen(), in order
 var _heard_at: Array[int] = []  # and the ticks they came in
 var _down_at: Array[int] = []  # ticks in which a sole came down on the floor, as drawn
 var _tick: int = 0
+var _pose: Callable = Callable()  # poses the character, every tick
 var _voice: int = 0
 var _up: Array[bool] = [false, false]
 
@@ -24,9 +25,9 @@ func before_each() -> void:
 	(player.get_node("Model/AnimationTree") as AnimationTree).callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_PHYSICS
 	_skeleton.modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_PHYSICS
 	player._model.set_process(false)
-	var pose: Callable = func() -> void: player._model.ease_pose(TICK)
-	get_tree().physics_frame.connect(pose)
-	player.tree_exiting.connect(func() -> void: get_tree().physics_frame.disconnect(pose))
+	_pose = func() -> void: player._model.ease_pose(TICK)
+	get_tree().physics_frame.connect(_pose)
+	player.tree_exiting.connect(func() -> void: get_tree().physics_frame.disconnect(_pose))
 	_up = [false, false]
 	_listen()
 	_skeleton.skeleton_updated.connect(_look)
@@ -57,6 +58,23 @@ func _sole(bone_name: String, back: float) -> Vector3:
 			* (rest.affine_inverse() * (rest.origin * Vector3(1, 0, 1) + Vector3.FORWARD * back))
 
 
+## Poses the character `fps` times a second instead, for frame rates other than the ticks'.
+func _pose_at(fps: float) -> void:
+	get_tree().physics_frame.disconnect(_pose)
+	var tree: AnimationTree = player.get_node("Model/AnimationTree") as AnimationTree
+	tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	_skeleton.modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_MANUAL
+	var owed: Array[float] = [0.0]
+	_pose = func() -> void:
+		owed[0] += TICK * fps
+		while owed[0] >= 1.0:
+			owed[0] -= 1.0
+			player._model.ease_pose(1.0 / fps)
+			tree.advance(1.0 / fps)
+			_skeleton.advance(1.0 / fps)
+	get_tree().physics_frame.connect(_pose)
+
+
 func _listen() -> void:
 	_voice = _effects._next_voice
 	_heard.clear()
@@ -73,7 +91,7 @@ func _dust() -> int:
 
 
 func test_a_step_sounds_when_a_foot_lands_at_every_speed() -> void:
-	for modifier: float in [0.5, 1.0, 1.5]:
+	for modifier: float in [0.2, 0.5, 1.0, 1.5]:  # 0.2 is a walk
 		await stand(Vector3(-6.0, 0.0, 17.0))
 		player.speed_modifier = modifier
 		hold(&"move_forward")
@@ -104,6 +122,60 @@ func test_steps_and_the_ramp_sound_too() -> void:
 		await ticks(55)
 		assert_between(_steps(), 3, 7, "steps from %s" % start)
 		release_all()
+
+
+func test_the_same_steps_sound_at_any_frame_rate_on_the_flat_and_down_the_stairs() -> void:
+	# Where from, which way, how fast, and for how many ticks.
+	for run: Array in [[Vector3(10.1, 0.9, 0.0), 90.0, 1.0, 85], [Vector3(10.1, 0.9, 0.0), 90.0, 0.5, 144],
+			[Vector3(-6.0, 0.0, 17.0), 0.0, 0.5, 140], [Vector3(-6.0, 0.0, 17.0), 0.0, 1.0, 105], [Vector3(-6.0, 0.0, 17.0), 0.0, 1.5, 85]]:
+		var counts: Array[int] = []
+		for fps: float in [30.0, 60.0, 144.0]:
+			_pose_at(fps)
+			await stand(run[0] as Vector3, run[1] as float)
+			player.speed_modifier = run[2] as float
+			await ticks(12)  # the pose of the run before is gone
+			_listen()
+			hold(&"move_forward")
+			await ticks(run[3] as int)
+			counts.append(_steps())
+			release_all()
+			await ticks(2)
+		var label: String = "from %s at %sx: %s" % [run[0], run[2], counts]
+		gut.p(label)
+		assert_gt(counts[1], 3, label)
+		assert_eq(counts[0], counts[1], label)
+		assert_eq(counts[2], counts[1], label)
+
+
+func test_the_feet_do_not_jump_after_a_short_drop() -> void:
+	var platform: StaticBody3D = StaticBody3D.new()
+	var shape: CollisionShape3D = CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	(shape.shape as BoxShape3D).size = Vector3(4.0, 1.0, 4.0)
+	platform.add_child(shape)
+	main.add_child(platform)
+	var last: Array[Vector3] = [Vector3.INF, Vector3.INF]
+	var most: Array[float] = [0.0]
+	_skeleton.skeleton_updated.connect(func() -> void:
+		for i: int in range(2):
+			var beside: Vector3 = _sole("ball_" + FootPlant.SIDES[i], 0.0) - _skeleton.get_global_transform_interpolated().origin
+			if last[i].is_finite():
+				most[0] = maxf(most[0], beside.distance_to(last[i]))
+			last[i] = beside)
+	for drop: float in [0.42, 0.5, 0.6, 0.75, 0.9]:
+		for run_up: float in [1.0, 1.3, 1.6]:
+			platform.global_position = OPEN_FLOOR + Vector3(0.0, drop - 0.5, 0.0)
+			await ticks(2)
+			await stand(OPEN_FLOOR + Vector3(0.0, drop, -2.0 + run_up))
+			hold(&"move_forward")
+			await ticks(12)
+			most[0] = 0.0
+			await ticks(35)
+			assert_almost_eq(player.global_position.y, 0.0, 0.02, "down")
+			gut.p("drop %s, run-up %s: %.2f m" % [drop, run_up, most[0]])
+			assert_lt(most[0], 0.3, "biggest move of a foot in a tick, drop %s, run-up %s" % [drop, run_up])
+			last = [Vector3.INF, Vector3.INF]
+			release_all()
 
 
 func test_standing_settling_and_f5_are_silent_and_leave_nothing() -> void:
