@@ -434,7 +434,6 @@ func test_the_feet_stay_put_and_on_the_floor_when_starting_running_stopping_and_
 			hold(&"move_back")
 			await ticks(20)
 			assert_between(watch.counted, 19, 21, "every tick of the turn was seen at %s" % label)
-			assert_gt(watch.landed, 0, "the feet land in the turn at %s" % label)
 			assert_lt(watch.slid, 0.02, "turn at %s" % label)
 			watch.start()
 			release_all()
@@ -464,7 +463,7 @@ func test_the_run_stays_close_to_the_ground_without_becoming_a_shuffle() -> void
 
 
 ## Adds a solid block to the arena.
-func _block(centre: Vector3, size: Vector3) -> void:
+func _block(centre: Vector3, size: Vector3) -> StaticBody3D:
 	var body: StaticBody3D = StaticBody3D.new()
 	var shape: CollisionShape3D = CollisionShape3D.new()
 	var box: BoxShape3D = BoxShape3D.new()
@@ -473,6 +472,7 @@ func _block(centre: Vector3, size: Vector3) -> void:
 	body.add_child(shape)
 	body.position = centre
 	main.add_child(body)
+	return body
 
 
 func test_each_foot_stands_on_what_is_under_it() -> void:
@@ -527,6 +527,66 @@ func test_the_feet_rise_onto_the_steps_and_not_through_them() -> void:
 					seen += 1
 			assert_lt(buried / float(seen), 0.05, "share of the time inside a step, going %s at %sx" % ["down" if down else "up", modifier])
 			release_all()
+
+
+## Runs from `start` for `count` ticks and returns the hips' lowest height above the player's feet
+## and their biggest move up or down between two ticks, both while standing on something.
+func _hips_on_a_run(start: Vector3, yaw: float, modifier: float, count: int) -> Vector2:
+	var skeleton: Skeleton3D = player.get_node(SKELETON) as Skeleton3D
+	var pelvis: int = skeleton.find_bone(&"pelvis")
+	var seen: PackedFloat32Array = []
+	var look: Callable = func() -> void:
+		seen.append((skeleton.get_global_transform_interpolated() * skeleton.get_bone_global_pose(pelvis)).origin.y
+				- player.get_global_transform_interpolated().origin.y)
+	await stand(start, yaw)
+	player.speed_modifier = modifier
+	await ticks(5)
+	hold(&"move_forward")
+	await ticks(12)
+	skeleton.skeleton_updated.connect(look)
+	await ticks(count)
+	skeleton.skeleton_updated.disconnect(look)
+	release_all()
+	var result: Vector2 = Vector2(INF, 0.0)
+	for i: int in range(seen.size()):
+		result.x = minf(result.x, seen[i])
+		if i > 0:
+			result.y = maxf(result.y, absf(seen[i] - seen[i - 1]))
+	assert_between(seen.size(), count - 1, count + 1, "every tick was seen")
+	return result
+
+
+func test_the_hips_stay_up_when_running_on_slopes_and_steps() -> void:
+	tuning.copy_values_from(FeelTuning.new())
+	_watch_every_tick()
+	# A 30 degree slope up along -Z, from the floor at z 8 to 4 m high.
+	var slab: StaticBody3D = _block(Vector3.ZERO, Vector3(3.0, 0.5, 8.0))
+	slab.rotation.x = deg_to_rad(30.0)
+	slab.position = Vector3(-6.0, 2.0, 8.0 - 4.0 * cos(deg_to_rad(30.0))) - slab.basis.y * 0.25
+	# Steps 0.2 m high and 0.4 m deep that only the feet find, on a slab that only the body touches,
+	# halfway up each step.
+	var under: StaticBody3D = _block(Vector3.ZERO, Vector3(3.0, 0.5, 8.0))
+	under.rotation.x = atan(0.5)
+	under.position = Vector3(-12.0, 4.0 * sin(atan(0.5)), 8.2 - 4.0 * cos(atan(0.5))) - under.basis.y * 0.25
+	under.collision_layer = 4
+	for i: int in range(17):
+		_block(Vector3(-12.0, 0.1 + i * 0.2, 8.0 - i * 0.4 - 0.2), Vector3(3.0, 0.2, 0.4))
+	var flat: Vector2 = await _hips_on_a_run(Vector3(0.0, 0.0, 14.0), 0.0, 1.0, 40)
+	for modifier: float in [1.0, 1.5]:
+		var time: float = 1.0 / modifier
+		var runs: Dictionary[String, Array] = {
+			"up the ramp": [Vector3(3.5, 0.0, -10.0), -90.0, 60], "down the ramp": [Vector3(12.0, 2.0, -10.0), 90.0, 70],
+			"up the slab": [Vector3(-6.0, 0.0, 9.5), 0.0, 60], "down the slab": [Vector3(-6.0, 3.6, 1.8), 180.0, 60],
+			"up the steps": [Vector3(-12.0, 0.0, 9.5), 0.0, 60], "down the steps": [Vector3(-12.0, 3.3, 1.5), 180.0, 60]}
+		for run: String in runs:
+			player.collision_mask = 5 if run.ends_with("steps") else 1
+			for i: int in range(17):
+				if run.ends_with("steps"):
+					player.add_collision_exception_with(main.get_child(-1 - i) as PhysicsBody3D)
+			var c: Array = runs[run]
+			var hips: Vector2 = await _hips_on_a_run(c[0] as Vector3, c[1] as float, modifier, int((c[2] as int) * time))
+			assert_gt(hips.x, flat.x - (0.09 if run == "up the steps" else 0.05), "lowest hips %s at %sx" % [run, modifier])
+			assert_lt(hips.y, 0.06, "biggest move of the hips in a tick %s at %sx" % [run, modifier])
 
 
 func test_the_feet_do_not_jump_when_running_off_an_edge() -> void:

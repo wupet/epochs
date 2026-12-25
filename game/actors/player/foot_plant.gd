@@ -31,6 +31,8 @@ var _locks: Array[FootLock] = []
 var _grounds: Array[FootGround] = []
 var _on_floor: float = 0.0  # eases to 0 in the air, so a foot that was lifted out of the floor doesn't drop
 var _flatten: float = 0.0  # how much of the bounce is being taken out: 0 none, 1 all that is tuned
+var _standing: float = 1.0  # how far the hips may come down to a foot on lower ground: only when standing
+var _drop: float = 0.0  # how far the hips have come down for the feet, eased
 var _pelvis: int = -1
 var _legs: Array[Array] = []  # per side: the thigh, calf, foot and ball bones
 var _soles: Array[Array] = []  # per side: heel (from the foot bone), ball and toe (from the ball bone)
@@ -59,6 +61,8 @@ func _ready() -> void:
 ## Forgets where the feet were, for a player who has been moved.
 func reset() -> void:
 	_flatten = 0.0
+	_standing = 1.0
+	_drop = 0.0
 	for i: int in range(SIDES.size()):
 		_locks[i].reset()
 		_grounds[i].reset()
@@ -83,6 +87,7 @@ func _process_modification_with_delta(delta: float) -> void:
 	var ease_step: float = delta / maxf(_tuning.foot_step_time, 0.001)
 	_flatten = move_toward(_flatten, moving if grounded else 0.0, ease_step)
 	_on_floor = move_toward(_on_floor, 1.0 if grounded else 0.0, ease_step)
+	_standing = move_toward(_standing, 1.0 - moving, ease_step)
 	var bounce: float = lerpf(1.0, _tuning.run_bounce, _flatten)
 	var lower: float = minf(heights[0], heights[1])
 	var sink: float = lower - Locomotion.flattened_height(lower, bounce)
@@ -93,6 +98,7 @@ func _process_modification_with_delta(delta: float) -> void:
 	var ankles: Array[Transform3D] = []  # where each foot bone should end up, in the skeleton's space
 	var moved: bool = rise > 0.0005 or sink > 0.0005
 	var drop: float = 0.0
+	var most: float = 0.0
 	for i: int in range(SIDES.size()):
 		var may_step: bool = _locks[1 - i].state != FootLock.State.STEPPING
 		var move: Vector3 = _locks[i].update(soles[i][1], heights[i] - sink, grounded and _grounds[i].found, still, may_step, delta)
@@ -118,13 +124,20 @@ func _process_modification_with_delta(delta: float) -> void:
 		ankle.origin += to_skeleton * move
 		ankles.append(ankle)
 		var needed: float = LegIk.drop_to_reach(thigh + to_skeleton * Vector3.UP * (rise - sink), ankle.origin, length)
-		var allowed: float = rise + _tuning.foot_hip_drop + maxf(-ground, 0.0)
+		var lower_by: float = _tuning.foot_hip_drop + maxf(-ground, 0.0) * _standing
+		var allowed: float = rise + lower_by
+		most = maxf(most, lower_by)
 		if needed > allowed:
 			_locks[i].step(move)
 		drop = maxf(drop, minf(needed, allowed))
-	if not moved:
+	# Down no faster than the most the hips may drop in a third of foot_step_time, and gently up.
+	if drop > _drop:
+		_drop = move_toward(_drop, drop, most * 3.0 * ease_step)
+	else:
+		_drop = lerpf(drop, _drop, exp(-3.0 * ease_step))
+	if not moved and _drop < 0.0005:
 		return
-	hips.origin.y -= drop
+	hips.origin.y -= _drop
 	skeleton.set_bone_global_pose(_pelvis, hips)
 	for i: int in range(SIDES.size()):
 		_put_foot(skeleton, _legs[i], ankles[i])
