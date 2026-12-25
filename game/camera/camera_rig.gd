@@ -27,6 +27,7 @@ var pitch_deg: float = 0.0
 var _tuning: FeelTuning = FeelTuning.load_shared()
 var _sphere: SphereShape3D = SphereShape3D.new()
 var _zoom_offset: float = 0.0  # what the wheel has added to the tuned distance
+var _seen_distance: float = 0.0  # the tuned distance last frame, to notice a tuning change
 var _distance: float = 0.0     # gliding toward wanted_distance()
 var _pulled_in: float = 0.0    # how much of _distance walls are taking away
 
@@ -59,6 +60,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	look(yaw, pitch_deg)  # the pitch limits may have been tuned
+	# Tuning the default distance (the F1 panel) starts from that distance: the wheel's offset goes.
+	if _tuning.camera_distance != _seen_distance:
+		_seen_distance = _tuning.camera_distance
+		_zoom_offset = 0.0
 	_distance = CameraMath.smooth_float(_distance, wanted_distance(), _tuning.camera_zoom_speed, delta)
 	_pulled_in = CameraMath.smooth_float(_pulled_in, 0.0, _tuning.camera_return_speed, delta)
 	_place(CameraMath.smooth_vector3(global_position, _follow_point(), _tuning.camera_follow_speed, delta))
@@ -87,6 +92,7 @@ func wanted_distance() -> float:
 ## moved, call it inside the same physics tick.
 func reset_behind_target() -> void:
 	_zoom_offset = 0.0
+	_seen_distance = _tuning.camera_distance
 	look(target.facing_yaw, _tuning.camera_start_pitch_deg)
 	snap()
 

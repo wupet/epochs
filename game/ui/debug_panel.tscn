@@ -1,0 +1,94 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://ui/debug_panel.gd" id="1_panel"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel"]
+bg_color = Color(0.07, 0.08, 0.1, 0.94)
+border_width_left = 2
+border_color = Color(0.35, 0.4, 0.5, 1)
+corner_radius_top_left = 6
+corner_radius_bottom_left = 6
+
+[node name="DebugPanel" type="CanvasLayer"]
+layer = 10
+script = ExtResource("1_panel")
+
+[node name="Panel" type="PanelContainer" parent="."]
+visible = false
+anchors_preset = 11
+anchor_left = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -468.0
+offset_top = 8.0
+offset_right = -8.0
+offset_bottom = -8.0
+grow_horizontal = 0
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+
+[node name="Margin" type="MarginContainer" parent="Panel"]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 10
+
+[node name="Body" type="VBoxContainer" parent="Panel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Title" type="Label" parent="Panel/Margin/Body"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "Feel tuning   (F1 closes)"
+
+[node name="Fps" type="Label" parent="Panel/Margin/Body"]
+layout_mode = 2
+text = "FPS"
+
+[node name="Speed" type="Label" parent="Panel/Margin/Body"]
+layout_mode = 2
+text = "Speed"
+
+[node name="Modifier" type="VBoxContainer" parent="Panel/Margin/Body"]
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="Buttons" type="HBoxContainer" parent="Panel/Margin/Body"]
+layout_mode = 2
+
+[node name="ResetButton" type="Button" parent="Panel/Margin/Body/Buttons"]
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+text = "Reset to file"
+
+[node name="SaveButton" type="Button" parent="Panel/Margin/Body/Buttons"]
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+text = "Save to feel.tres"
+
+[node name="Dirty" type="Label" parent="Panel/Margin/Body"]
+layout_mode = 2
+text = "Dirty"
+
+[node name="Message" type="Label" parent="Panel/Margin/Body"]
+visible = false
+layout_mode = 2
+autowrap_mode = 3
+
+[node name="Separator" type="HSeparator" parent="Panel/Margin/Body"]
+layout_mode = 2
+
+[node name="Scroll" type="ScrollContainer" parent="Panel/Margin/Body"]
+layout_mode = 2
+size_flags_vertical = 3
+focus_mode = 0
+horizontal_scroll_mode = 0
+
+[node name="Rows" type="VBoxContainer" parent="Panel/Margin/Body/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6

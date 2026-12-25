@@ -5,6 +5,7 @@
 [ext_resource type="PackedScene" path="res://actors/player/player.tscn" id="3_player"]
 [ext_resource type="PackedScene" path="res://camera/camera_rig.tscn" id="4_rig"]
 [ext_resource type="Script" path="res://camera/mouse_capture.gd" id="5_mouse"]
+[ext_resource type="PackedScene" path="res://ui/debug_panel.tscn" id="6_panel"]
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1_main")
@@ -15,6 +16,10 @@ script = ExtResource("1_main")
 
 [node name="CameraRig" parent="." node_paths=PackedStringArray("target") instance=ExtResource("4_rig")]
 target = NodePath("../Player")
+
+[node name="DebugPanel" parent="." node_paths=PackedStringArray("player", "mouse") instance=ExtResource("6_panel")]
+player = NodePath("../Player")
+mouse = NodePath("../MouseCapture")
 
 ; Last, so it sees input first and can swallow the click that takes the mouse back.
 [node name="MouseCapture" type="Node" parent="."]

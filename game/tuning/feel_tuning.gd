@@ -96,14 +96,14 @@ static var _shared: FeelTuning = null
 static func load_shared() -> FeelTuning:
 	if _shared == null:
 		_shared = FeelTuning.new()
-		_shared.copy_values_from(_load_from_disk())
+		_shared.copy_values_from(load_file())
 	return _shared
 
 
-## Puts the values saved in feel.tres back into the shared instance, in place. Anyone holding
+## Puts the values saved in the tuning file back into the shared instance, in place. Anyone holding
 ## the shared object sees the restored values.
-static func restore_shared_from_disk() -> void:
-	load_shared().copy_values_from(_load_from_disk())
+static func restore_shared_from_disk(path: String = TUNING_PATH) -> void:
+	load_shared().copy_values_from(load_file(path))
 
 
 ## Copies every tuning value from `other` into this object.
@@ -152,10 +152,12 @@ static func save_shared(path: String = TUNING_PATH) -> Error:
 	return DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp_path), ProjectSettings.globalize_path(path))
 
 
-static func _load_from_disk() -> FeelTuning:
+## A new FeelTuning holding what the tuning file at `path` says (feel.tres by default). It is not
+## the shared instance. The F1 panel uses it to see which values differ from the file.
+static func load_file(path: String = TUNING_PATH) -> FeelTuning:
 	# Ignore the resource cache so a reload really re-reads the file.
-	var t: FeelTuning = ResourceLoader.load(TUNING_PATH, "", ResourceLoader.CACHE_MODE_IGNORE) as FeelTuning
+	var t: FeelTuning = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE) as FeelTuning
 	if t == null:
-		push_error("feel.tres did not load as a FeelTuning; using the script defaults instead")
+		push_error("%s did not load as a FeelTuning; using the script defaults instead" % path)
 		return FeelTuning.new()
 	return t

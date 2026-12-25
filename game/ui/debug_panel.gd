@@ -1,0 +1,487 @@
+class_name DebugPanel
+extends CanvasLayer
+## The F1 panel: a row for every tuning value, the speed modifier, FPS and the speed the player really
+## moves at, and buttons to put the values back from feel.tres or save them to it.
+##
+## The rows are made from FeelTuning's property list (names, ranges, steps, units, group headings and
+## doc comments), so a new tuning value appears here with no panel code. Every change goes straight
+## into the shared FeelTuning, which the game reads each frame.
+##
+## Keys: F1 opens and closes it. Esc closes it (or, in a number box, gives the keys back first).
+## Opening releases the mouse; closing captures it again if it was captured before. While it is open
+## the character can still be walked: sliders and buttons take no keyboard focus, so WASD and Space
+## still reach the game. Only a number box that is being typed in takes keys; Enter or a click
+## anywhere else ends that. A click in the game view while the panel is open does nothing: only F1
+## or Esc closes the panel, and only then does the mouse come back.
+
+const MODIFIER_MIN: float = 0.5
+const MODIFIER_MAX: float = 1.5
+const MODIFIER_STEP: float = 0.05
+const MAX_WIDTH: float = 560.0
+const MIN_WIDTH: float = 360.0
+const WIDTH_SHARE: float = 0.42  # of the window
+const LABEL_WIDTH: float = 190.0
+const EDGE_GAP: float = 8.0
+const FPS_INTERVAL: float = 0.25
+const SPEED_INTERVAL: float = 0.1
+const ACRONYMS: Dictionary = {"fov": "FOV"}
+
+## How wide the SpinBox's up and down arrows are, at its right edge.
+const ARROWS_WIDTH: float = 22.0
+const NOWHERE: Vector2 = Vector2(-1.0e6, -1.0e6)
+const COLOR_CHANGED: Color = Color(1.0, 0.72, 0.25)
+const COLOR_OK: Color = Color(0.55, 0.85, 0.55)
+const COLOR_BAD: Color = Color(1.0, 0.45, 0.4)
+const COLOR_QUIET: Color = Color(0.7, 0.74, 0.8)
+const COLOR_HEADING: Color = Color(0.6, 0.8, 1.0)
+
+
+## One tuning value: its slider and number box, and the label that says what it is.
+class Row extends RefCounted:
+	var prop: String = ""
+	var is_int: bool = false
+	var label: Label = null
+	var slider: HSlider = null
+	var spin: SpinBox = null
+	var base_text: String = ""
+
+
+## Where "Reset to file" reads and "Save" writes, and what "differs from the file" compares with.
+## Tests point it at a user:// file.
+var file_path: String = FeelTuning.TUNING_PATH:
+	set(value):
+		file_path = value
+		if is_node_ready():
+			_baseline = FeelTuning.load_file(file_path)
+			_refresh()
+
+@export var player: Player
+@export var mouse: MouseCapture
+
+var modifier_slider: HSlider = null
+var modifier_spin: SpinBox = null
+
+@onready var panel: PanelContainer = $Panel
+@onready var reset_button: Button = $Panel/Margin/Body/Buttons/ResetButton
+@onready var save_button: Button = $Panel/Margin/Body/Buttons/SaveButton
+@onready var _fps: Label = $Panel/Margin/Body/Fps
+@onready var _speed: Label = $Panel/Margin/Body/Speed
+@onready var _modifier_box: VBoxContainer = $Panel/Margin/Body/Modifier
+@onready var _dirty: Label = $Panel/Margin/Body/Dirty
+@onready var _message: Label = $Panel/Margin/Body/Message
+@onready var _rows_box: VBoxContainer = $Panel/Margin/Body/Scroll/Rows
+
+var _tuning: FeelTuning = FeelTuning.load_shared()
+var _baseline: FeelTuning = null  # what the file says
+var _rows: Array[Row] = []
+var _was_captured: bool = false
+var _fps_clock: float = 0.0
+var _speed_clock: float = 0.0
+var _pressed_at: Vector2 = NOWHERE  # where the left mouse button went down, while it is still down
+
+
+func _ready() -> void:
+	_baseline = FeelTuning.load_file(file_path)
+	_build_modifier_row()
+	_build_rows()
+	reset_button.pressed.connect(reset_to_file)
+	save_button.pressed.connect(save_to_file)
+	get_viewport().size_changed.connect(_fit_to_window)
+	_fit_to_window()
+	set_process(false)
+	_refresh()
+
+
+func _exit_tree() -> void:
+	if mouse != null:
+		mouse.click_recaptures = true
+
+
+func _input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"debug_panel"):
+		toggle()
+		get_viewport().set_input_as_handled()
+	elif is_open() and event.is_action_pressed(&"release_mouse"):
+		# Esc backs out one step: out of a number box first, then out of the panel.
+		var typing: LineEdit = _focused_line_edit()
+		if typing != null:
+			typing.release_focus()
+		else:
+			close()
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton:
+		var click: InputEventMouseButton = event as InputEventMouseButton
+		var typing: LineEdit = _focused_line_edit()
+		if click.pressed:
+			if click.button_index == MOUSE_BUTTON_LEFT:
+				_pressed_at = click.position
+			# A click anywhere but the number box being typed in ends the typing.
+			if typing != null and not typing.get_global_rect().has_point(click.position):
+				typing.release_focus()
+		elif click.button_index == MOUSE_BUTTON_LEFT:
+			# The little arrows of a number box also put the cursor in it. That click was not typing.
+			if typing != null and typing.get_parent() is SpinBox and _was_on_arrows(typing.get_parent() as SpinBox):
+				_let_go.call_deferred(typing.get_parent() as SpinBox)
+			_pressed_at = NOWHERE
+
+
+func _process(delta: float) -> void:
+	_fps_clock += delta
+	_speed_clock += delta
+	if _fps_clock >= FPS_INTERVAL:
+		_fps_clock = 0.0
+		_update_fps()
+	if _speed_clock >= SPEED_INTERVAL:
+		_speed_clock = 0.0
+		_update_speed()
+
+
+func is_open() -> bool:
+	return panel.visible
+
+
+func toggle() -> void:
+	if is_open():
+		close()
+	else:
+		open()
+
+
+func open() -> void:
+	if is_open():
+		return
+	panel.show()
+	_was_captured = mouse != null and mouse.captured
+	if mouse != null:
+		mouse.click_recaptures = false
+		mouse.release()
+	_refresh()
+	_fps_clock = 0.0
+	_speed_clock = 0.0
+	_update_fps()
+	_update_speed()
+	set_process(true)
+
+
+func close() -> void:
+	if not is_open():
+		return
+	var typing: LineEdit = _focused_line_edit()
+	if typing != null:
+		typing.release_focus()
+	panel.hide()
+	set_process(false)
+	if mouse != null:
+		mouse.click_recaptures = true
+		if _was_captured:
+			mouse.capture()
+
+
+## Puts every tuning value back to what the file says, and refreshes the rows. The speed modifier is
+## not a tuning value and stays as it is.
+func reset_to_file() -> void:
+	_baseline = FeelTuning.load_file(file_path)
+	_tuning.copy_values_from(_baseline)
+	_refresh()
+	_show_message("Values put back from %s." % file_path.get_file(), COLOR_OK)
+
+
+## Writes the shared tuning to the file and says whether that worked.
+func save_to_file() -> void:
+	var result: Error = FeelTuning.save_shared(file_path)
+	if result == OK:
+		_baseline = FeelTuning.load_file(file_path)
+		_refresh()
+		_show_message("Saved to %s at %s." % [file_path.get_file(), Time.get_time_string_from_system()], COLOR_OK)
+	else:
+		_show_message("Could not save to %s: %s" % [file_path.get_file(), error_string(result)], COLOR_BAD)
+
+
+## The row for the tuning value called `prop`, or null.
+func row_for(prop: String) -> Row:
+	for row: Row in _rows:
+		if row.prop == prop:
+			return row
+	return null
+
+
+func row_count() -> int:
+	return _rows.size()
+
+
+## How many values differ from the file.
+func changed_count() -> int:
+	var count: int = 0
+	for row: Row in _rows:
+		if _differs(row):
+			count += 1
+	return count
+
+
+## "turn_speed_deg" with the unit "°/s" is "Turn speed (°/s)". The unit stands in for a "deg" suffix.
+static func pretty_name(prop: String, unit: String) -> String:
+	var words: PackedStringArray = PackedStringArray()
+	for word: String in prop.split("_", false):
+		if word == "deg" and unit != "":
+			continue
+		words.append(ACRONYMS.get(word, word) as String)
+	var text: String = " ".join(words)
+	text = text.substr(0, 1).to_upper() + text.substr(1)
+	return text if unit == "" else "%s (%s)" % [text, unit]
+
+
+## What an @export_range hint says: {min, max, step, unit}. Anything it leaves out gets a guess from
+## the current value, so a plain @export var still gets a usable slider.
+static func range_spec(hint_type: int, hint_string: String, value: float, is_int: bool) -> Dictionary:
+	var lo: float = minf(0.0, value)
+	var hi: float = maxf(1.0, value * 3.0)
+	var step: float = 1.0 if is_int else 0.01
+	var unit: String = ""
+	if hint_type == PROPERTY_HINT_RANGE:
+		var numbers: Array[float] = []
+		for part: String in hint_string.split(","):
+			if part.begins_with("suffix:"):
+				unit = part.trim_prefix("suffix:")
+			elif part.is_valid_float():
+				numbers.append(part.to_float())
+		if numbers.size() >= 2:
+			lo = numbers[0]
+			hi = numbers[1]
+			step = numbers[2] if numbers.size() >= 3 and numbers[2] > 0.0 else step
+	return {"min": lo, "max": hi, "step": maxf(step, 1.0) if is_int else step, "unit": unit}
+
+
+## The "##" doc comment above each @export var in a script, by property name.
+static func doc_comments(script: Script) -> Dictionary:
+	var out: Dictionary = {}
+	var pending: PackedStringArray = PackedStringArray()
+	for raw: String in script.source_code.split("\n"):
+		var line: String = raw.strip_edges()
+		if line.begins_with("##"):
+			var text: String = line.trim_prefix("##").strip_edges()
+			if text != "":
+				pending.append(text)
+			continue
+		if line.begins_with("@export") and " var " in line and not pending.is_empty():
+			var prop_name: String = line.get_slice(" var ", 1).get_slice(":", 0).get_slice("=", 0).strip_edges()
+			out[prop_name] = " ".join(pending)
+		pending.clear()
+	return out
+
+
+func _build_modifier_row() -> void:
+	var title: Label = Label.new()
+	title.text = "Speed modifier (a test control: not saved, F5 keeps it)"
+	title.add_theme_color_override("font_color", COLOR_HEADING)
+	_modifier_box.add_child(title)
+	var line: HBoxContainer = HBoxContainer.new()
+	_modifier_box.add_child(line)
+	modifier_slider = _new_slider(MODIFIER_MIN, MODIFIER_MAX, MODIFIER_STEP)
+	modifier_spin = _new_spin(MODIFIER_MIN, MODIFIER_MAX, MODIFIER_STEP)
+	modifier_spin.suffix = "x"
+	line.add_child(modifier_slider)
+	line.add_child(modifier_spin)
+	modifier_slider.value_changed.connect(func(value: float) -> void:
+		modifier_spin.set_value_no_signal(value)
+		_set_modifier(value))
+	modifier_spin.value_changed.connect(func(value: float) -> void:
+		modifier_slider.set_value_no_signal(value)
+		_set_modifier(value))
+	modifier_slider.editable = player != null
+	modifier_spin.editable = player != null
+
+
+func _build_rows() -> void:
+	var docs: Dictionary = doc_comments(_tuning.get_script() as Script)
+	var heading: String = ""  # shown once the group has a row (Godot's own "Resource" group never does)
+	for p: Dictionary in _tuning.get_property_list():
+		var usage: int = p["usage"] as int
+		var prop: String = p["name"] as String
+		if (usage & PROPERTY_USAGE_GROUP) != 0:
+			heading = prop
+			continue
+		if (usage & PROPERTY_USAGE_SCRIPT_VARIABLE) == 0 or (usage & PROPERTY_USAGE_STORAGE) == 0:
+			continue
+		var type: int = p["type"] as int
+		if type != TYPE_FLOAT and type != TYPE_INT:
+			push_warning("DebugPanel: no slider for %s (type %d)" % [prop, type])
+			continue
+		if heading != "":
+			_add_heading(heading)
+			heading = ""
+		_add_row(prop, type == TYPE_INT, p, docs.get(prop, "") as String)
+
+
+func _add_heading(text: String) -> void:
+	var title: Label = Label.new()
+	title.text = text
+	title.add_theme_font_size_override("font_size", 18)
+	title.add_theme_color_override("font_color", COLOR_HEADING)
+	if _rows_box.get_child_count() > 0:
+		_rows_box.add_child(HSeparator.new())
+	_rows_box.add_child(title)
+
+
+func _add_row(prop: String, is_int: bool, p: Dictionary, doc: String) -> void:
+	var spec: Dictionary = range_spec(p["hint"] as int, p["hint_string"] as String,
+			float(_tuning.get(prop)), is_int)
+	var row: Row = Row.new()
+	row.prop = prop
+	row.is_int = is_int
+	row.base_text = pretty_name(prop, spec["unit"] as String)
+	var line: HBoxContainer = HBoxContainer.new()
+	row.label = Label.new()
+	row.label.text = row.base_text
+	row.label.custom_minimum_size = Vector2(LABEL_WIDTH, 0.0)
+	row.label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # a long name takes two lines
+	row.label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.label.mouse_filter = Control.MOUSE_FILTER_PASS
+	row.label.tooltip_text = doc
+	line.add_child(row.label)
+	row.slider = _new_slider(spec["min"] as float, spec["max"] as float, spec["step"] as float)
+	row.slider.tooltip_text = doc
+	row.spin = _new_spin(spec["min"] as float, spec["max"] as float, spec["step"] as float)
+	line.add_child(row.slider)
+	line.add_child(row.spin)
+	row.slider.value_changed.connect(func(value: float) -> void:
+		row.spin.set_value_no_signal(value)
+		_apply(row, value))
+	row.spin.value_changed.connect(func(value: float) -> void:
+		row.slider.set_value_no_signal(value)
+		_apply(row, value))
+	_rows_box.add_child(line)
+	_rows.append(row)
+
+
+func _new_slider(lo: float, hi: float, step: float) -> HSlider:
+	var slider: HSlider = HSlider.new()
+	slider.min_value = lo
+	slider.max_value = hi
+	slider.step = step
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	slider.custom_minimum_size = Vector2(70.0, 24.0)
+	var track: StyleBoxFlat = _track_style(Color(0.27, 0.3, 0.37))
+	slider.add_theme_stylebox_override("slider", track)
+	slider.add_theme_stylebox_override("grabber_area", _track_style(Color(0.4, 0.58, 0.88)))
+	slider.add_theme_stylebox_override("grabber_area_highlight", _track_style(Color(0.5, 0.68, 0.95)))
+	slider.focus_mode = Control.FOCUS_NONE  # so Space and the arrow keys still reach the game
+	return slider
+
+
+## A thin rounded bar, so the empty part of a slider shows against the dark panel.
+func _track_style(color: Color) -> StyleBoxFlat:
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.bg_color = color
+	style.set_corner_radius_all(3)
+	style.content_margin_top = 3.0
+	style.content_margin_bottom = 3.0
+	return style
+
+
+func _new_spin(lo: float, hi: float, step: float) -> SpinBox:
+	var spin: SpinBox = SpinBox.new()
+	spin.min_value = lo
+	spin.max_value = hi
+	spin.step = step
+	spin.custom_minimum_size = Vector2(104.0, 0.0)
+	spin.select_all_on_focus = true
+	# Enter ends the typing and gives the keys back; leaving the box any other way also takes the
+	# typed value. (SpinBox does this itself in a normal window; asking again does no harm.)
+	var edit: LineEdit = spin.get_line_edit()
+	edit.text_submitted.connect(func(_text: String) -> void:
+		spin.apply()
+		edit.release_focus())
+	edit.focus_exited.connect(spin.apply)
+	return spin
+
+
+func _was_on_arrows(spin: SpinBox) -> bool:
+	var box: Rect2 = spin.get_global_rect()
+	return box.has_point(_pressed_at) and _pressed_at.x > box.end.x - ARROWS_WIDTH
+
+
+## Takes the cursor out of a number box that an arrow click put it in. The box's text can still be the
+## old value then, and leaving would apply that: so show the real value first.
+func _let_go(spin: SpinBox) -> void:
+	spin.set_value_no_signal(spin.value)
+	spin.get_line_edit().release_focus()
+
+
+func _apply(row: Row, value: float) -> void:
+	_tuning.set(row.prop, roundi(value) if row.is_int else value)
+	_refresh_marks()
+
+
+func _set_modifier(value: float) -> void:
+	if player != null:
+		player.speed_modifier = value
+	_update_speed()
+
+
+## Every row and the modifier slider take their values from the game again.
+func _refresh() -> void:
+	for row: Row in _rows:
+		var value: float = float(_tuning.get(row.prop))
+		row.slider.set_value_no_signal(value)
+		row.spin.set_value_no_signal(value)
+	if player != null:
+		modifier_slider.set_value_no_signal(player.speed_modifier)
+		modifier_spin.set_value_no_signal(player.speed_modifier)
+	_refresh_marks()
+
+
+func _differs(row: Row) -> bool:
+	var now: float = float(_tuning.get(row.prop))
+	var saved: float = float(_baseline.get(row.prop))
+	return not is_equal_approx(now, saved)
+
+
+## Marks the values that differ from the file, and says whether there is anything to save.
+func _refresh_marks() -> void:
+	var count: int = 0
+	for row: Row in _rows:
+		var changed: bool = _differs(row)
+		count += 1 if changed else 0
+		row.label.text = ("● " + row.base_text) if changed else row.base_text
+		row.label.add_theme_color_override("font_color", COLOR_CHANGED if changed else Color.WHITE)
+	if count == 0:
+		_dirty.text = "Same as %s." % file_path.get_file()
+		_dirty.add_theme_color_override("font_color", COLOR_QUIET)
+		save_button.self_modulate = Color.WHITE
+	else:
+		_dirty.text = "● %d unsaved %s (marked orange below)" % [count, "change" if count == 1 else "changes"]
+		_dirty.add_theme_color_override("font_color", COLOR_CHANGED)
+		save_button.self_modulate = COLOR_CHANGED
+
+
+func _show_message(text: String, color: Color) -> void:
+	_message.visible = text != ""
+	_message.text = text
+	_message.add_theme_color_override("font_color", color)
+
+
+func _update_fps() -> void:
+	_fps.text = "FPS  %d" % roundi(Engine.get_frames_per_second())
+
+
+func _update_speed() -> void:
+	if player == null:
+		_speed.text = "No player to measure"
+		return
+	var top: float = MovementRules.effective_speed(_tuning.move_speed, player.speed_modifier)
+	_speed.text = "Speed  %.2f m/s    (top speed %.2f = %.2f x %.2f)" % [
+			player.ground_speed(), top, _tuning.move_speed, player.speed_modifier]
+
+
+func _focused_line_edit() -> LineEdit:
+	return get_viewport().gui_get_focus_owner() as LineEdit
+
+
+func _fit_to_window() -> void:
+	var width: float = get_viewport().get_visible_rect().size.x
+	var panel_width: float = clampf(width * WIDTH_SHARE, MIN_WIDTH, MAX_WIDTH)
+	panel.offset_right = -EDGE_GAP
+	panel.offset_left = -EDGE_GAP - panel_width
+	panel.offset_top = EDGE_GAP
+	panel.offset_bottom = -EDGE_GAP
