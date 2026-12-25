@@ -1,6 +1,6 @@
 # Milestone F.1: Project, camera, movement, look (design)
 
-The rules are in `docs/feel-test-brief.md`, sections 3 to 6 and the F.1 list in section 7. This spec covers how F.1 will be built and the choices it needs. The questions for Peter are marked **(Q)**, each with the default the plan uses. **Nothing is installed or built until Peter approves this spec.**
+The rules are in `docs/feel-test-brief.md`, sections 3 to 6 and the F.1 list in section 7. This spec covers how F.1 will be built and the choices it needs. The questions for Peter are marked **(Q)**, each with the default the plan uses. **Approved by Peter on 2026-12-25;** his answers are at the end.
 
 ## Engine version
 
@@ -34,9 +34,9 @@ The rules are in `docs/feel-test-brief.md`, sections 3 to 6 and the F.1 list in 
   - **One extra dependency:** `uv`, the Python tool runner. Its MCP server is a small Python program.
   - **It listens only on your own machine.** It uses local ports 8642 (HTTP) and 9500 (the editor's WebSocket).
   - **Its telemetry is on by default.** I'd turn it off in its settings.
-  - **Its latest store release is marked "unstable" by its publisher.** I'd pin the newest stable release instead.
+  - **Pinned version: 4.6.2** (15 Dec 2026). GitHub and the Asset Store both list it as stable. (An earlier draft said the store marked it unstable. That was a misreading of the page.)
   - **Like every editor plugin, it can run project code.** That's the point of it, but it means installing it is a trust decision.
-  - **I couldn't confirm from its pages that its scene edits go through the editor's undo system.** I'll check that on install.
+  - **Its scene edits go through the editor's undo system,** according to its architecture document.
 - **Alternatives I looked at:**
   - **Godot MCP Toolkit** (NPGameDev) has more tools, but needs Node 22, and its last commit was 11 Nov.
   - **Godot MCP Native** (Cynnar) has no dependencies, but has only one early release, little activity, and no access token.
@@ -122,6 +122,16 @@ Nodes read input and draw. The rules are plain `RefCounted` scripts that take nu
   - Downloading needs your yes, for each file. Or you download it and I'll say exactly what to get and where to put it.
   - `CREDITS.md` records the source, the author and the license.
 
+## Speed modifier
+
+- **Speed is always `base speed x modifier`,** worked out in one place, `MovementRules.effective_speed(base, modifier)`. The base is in `feel.tres`. The modifier is a value on the player, 1.0 by default.
+- **The F1 panel has a modifier slider, 0.5x to 1.5x.** It's a test control, so it isn't saved to `feel.tres`, and F5 leaves it alone.
+- **What must still look right from 0.5x to 1.5x:**
+  - **Animation:** the blend follows the actual ground speed, and the playback rate is matched to it, so the feet don't slide.
+  - **Acceleration and deceleration** scale with the modifier, so getting up to speed takes the same time at any modifier (builder's call).
+  - **Camera:** the follow keeps up at 1.5x without the character drifting away from the centre.
+- **The sidestep doesn't scale** with the modifier (builder's call). It keeps its own distance and duration.
+
 ## Arena
 
 - **About 40 m across:**
@@ -147,6 +157,7 @@ Nodes read input and draw. The rules are plain `RefCounted` scripts that take nu
   - the camera-relative direction for each WASD combination at several camera yaws;
   - acceleration and deceleration reaching and holding the target speed;
   - the turn rate;
+  - the effective speed, and the same time to reach it, at 0.5x, 1x and 1.5x;
   - the sidestep's distance, duration, recovery, ignored presses and lack of invincibility;
   - the camera's pitch clamp and distance limits.
 - **Tuning tests:** `feel.tres` loads, and every value is inside its range.
@@ -161,12 +172,12 @@ Nodes read input and draw. The rules are plain `RefCounted` scripts that take nu
 4. The F1 panel is built from the tuning file's property list, so it never needs updating by hand.
 5. Outlines use an inverted hull for F.1.
 
-## Questions for Peter
+## Peter's answers (2026-12-25)
 
-- **Q1:** Use Godot 4.8? *Default:* yes, falling back to 4.7.2 only if tools break.
-- **Q2:** Install the Godot AI MCP plugin (needs `uv`)? *Default:* yes, with telemetry off and pinned to a stable release.
-- **Q3:** Use the Quaternius character? Should I download it after your yes, or will you?
-- **Q4:** One move speed, or walk and run? The brief's controls have no run key.
-  - *Default:* one move speed, set in the tuning file. The animation blends from walk to run according to that speed.
-  - *Alternative:* a walk/run toggle, which needs a key from you.
-- **Downloads:** Godot, GUT, Godot AI with `uv`, and the character. Tell me whether I fetch each one from its official source after your yes, or you install them.
+These settle the **(Q)** items above. The builder's calls are all approved.
+
+- **Q1:** Godot 4.8, falling back to 4.7.2 only if the tools break.
+- **Q2:** Install Godot AI, pinned to a stable release, with telemetry off and local only. The report names the exact version.
+- **Q3 and downloads:** Claude fetches everything, from official sources only, and asks for Peter's yes before each download. Checksums are verified wherever they're published. The report names each source and version.
+- **Q4:** One move speed, with gentle acceleration, blending idle to walk to run by speed. No sprint key. It starts around 5 to 6 m/s and is tuned by feel. The report records the speed that felt right, because it will be used to resize the world.
+- **Added: movement speed is a base speed times a modifier,** never a fixed number, because stats, items, buffs and slows will change it later. See "Speed modifier". None of those are built now.

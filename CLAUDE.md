@@ -14,7 +14,7 @@ A single-player-first, third-person 3D fantasy RPG for desktop, with optional co
 
 ## Current phase
 
-The feel test (Godot): see `docs/feel-test-brief.md`. Milestone F.1 (project, camera, movement, look) is being planned on `feel-test-f1`. Nothing is built or installed until Peter approves its spec.
+The feel test (Godot): see `docs/feel-test-brief.md`. Milestone F.1 (project, camera, movement, look) is approved and being built on `feel-test-f1`. Its spec and plan are in `docs/superpowers/`.
 
 ## Stack
 
