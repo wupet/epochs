@@ -142,3 +142,24 @@ func test_only_the_time_in_the_air_is_sped_up() -> void:
 		var now: float = Locomotion.air_rate(i * 0.001, 1.0, 1.8)
 		assert_lt(absf(now - last), 0.05, "no step at %s" % (i * 0.001))
 		last = now
+
+
+func test_flattening_keeps_a_share_of_the_height_and_holds_low_feet_down() -> void:
+	# The clip lifts both feet up to 0.25 m. At 0.4 the first (1 - 0.4) * 0.125 = 0.075 m stay on the
+	# floor, and the rest shrinks so that 0.25 m becomes 0.1. Half way, at 0.1625, it is 0.05.
+	assert_almost_eq(Locomotion.flattened_height(0.25, 0.4), 0.1, 0.0001)
+	assert_almost_eq(Locomotion.flattened_height(0.1625, 0.4), 0.05, 0.0001)
+	assert_eq(Locomotion.flattened_height(0.075, 0.4), 0.0)
+	assert_eq(Locomotion.flattened_height(0.02, 0.4), 0.0)
+
+
+func test_flattening_leaves_the_clip_alone_at_1_and_never_goes_below_the_floor() -> void:
+	for height: float in [-0.03, 0.0, 0.02, 0.1, 0.25, 0.3]:
+		assert_almost_eq(Locomotion.flattened_height(height, 1.0), height, 0.0001, "as animated")
+	assert_eq(Locomotion.flattened_height(-0.03, 0.4), -0.03, "a sunken foot is FootPlant's to lift")
+	assert_eq(Locomotion.flattened_height(0.25, 0.0), 0.0, "no bounce at all")
+	var last: float = 0.0
+	for i: int in range(301):
+		var now: float = Locomotion.flattened_height(i * 0.001, 0.4)
+		assert_between(now - last, 0.0, 0.0011, "no jump at %d mm" % i)
+		last = now

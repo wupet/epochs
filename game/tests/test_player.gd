@@ -309,16 +309,16 @@ func test_no_hop_and_no_change_of_speed_at_the_ends_of_the_ramp() -> void:
 			release_all()
 
 
-## The sole under the ball of each foot, in the world, as drawn. It is recorded every frame from the
+## The sole under the ball of each foot, in the world. It is recorded every tick from the
 ## finished pose: Godot puts the skeleton back after the modifiers have run.
 class FootWatch extends RefCounted:
 	var slid: float = 0.0  # metres slid by feet that were on the floor
 	var lowest: float = INF
 	var landed: int = 0
-	var counted: int = 0  # frames that show a single tick
+	var highest: float = -INF  # the lower foot, at its highest
+	var in_air: int = 0  # ticks with both feet off the floor
 	var _skeleton: Skeleton3D
 	var _last: Array[Vector3] = [Vector3.UP, Vector3.UP]
-	var _tick: int = 0
 
 	func _init(skeleton: Skeleton3D) -> void:
 		_skeleton = skeleton
@@ -328,33 +328,45 @@ class FootWatch extends RefCounted:
 		slid = 0.0
 		lowest = INF
 		landed = 0
-		counted = 0
+		highest = -INF
+		in_air = 0
 		_last = [Vector3.UP, Vector3.UP]
 
 	func _look() -> void:
-		# A drawn frame that spans several ticks can hide a step, so its movement isn't counted.
-		var one_tick: bool = Engine.get_physics_frames() - _tick <= 1
-		_tick = Engine.get_physics_frames()
-		counted += int(one_tick)
+		var lower: float = INF
 		for i: int in range(2):
 			var bone: int = _skeleton.find_bone(["ball_l", "ball_r"][i])
 			var pose: Transform3D = _skeleton.get_global_transform_interpolated() * _skeleton.get_bone_global_pose(bone)
 			var rest: Transform3D = _skeleton.get_bone_global_rest(bone)
 			var sole: Vector3 = pose * (rest.affine_inverse() * (rest.origin * Vector3(1, 0, 1)))
 			lowest = minf(lowest, sole.y)
-			if sole.y < 0.02 and _last[i].y < 0.02 and one_tick:
+			var toe: Vector3 = _skeleton.get_bone_global_rest(_skeleton.find_bone(["ball_leaf_l", "ball_leaf_r"][i])).origin
+			var foot: int = _skeleton.find_bone(["foot_l", "foot_r"][i])
+			var foot_rest: Transform3D = _skeleton.get_bone_global_rest(foot)
+			var heel: Vector3 = _skeleton.get_global_transform_interpolated() * _skeleton.get_bone_global_pose(foot) \
+					* (foot_rest.affine_inverse() * (foot_rest.origin * Vector3(1, 0, 1) + Vector3(0, 0, -0.05)))
+			lower = minf(lower, minf(minf(sole.y, heel.y), (pose * (rest.affine_inverse() * (toe * Vector3(1, 0, 1)))).y))
+			if sole.y < 0.02 and _last[i].y < 0.02:
 				slid += Vector2(sole.x - _last[i].x, sole.z - _last[i].z).length()
 			elif sole.y < 0.02 and _last[i].y >= 0.02:
 				landed += 1
 			_last[i] = sole
+		highest = maxf(highest, lower)
+		in_air += int(lower > 0.02)
+
+
+## Poses the character once every physics tick instead of every drawn frame, so nothing is missed
+## at the speed the tests run at.
+func _watch_every_tick() -> FootWatch:
+	var skeleton: Skeleton3D = player.get_node(SKELETON) as Skeleton3D
+	(player.get_node("Model/AnimationTree") as AnimationTree).callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_PHYSICS
+	skeleton.modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_PHYSICS
+	return FootWatch.new(skeleton)
 
 
 func test_the_feet_stay_put_and_on_the_floor_when_starting_running_stopping_and_turning() -> void:
 	tuning.copy_values_from(FeelTuning.new())
-	# At normal speed, so that every tick is drawn.
-	Engine.physics_ticks_per_second = _normal_ticks
-	Engine.time_scale = 1.0
-	var watch: FootWatch = FootWatch.new(player.get_node(SKELETON) as Skeleton3D)
+	var watch: FootWatch = _watch_every_tick()
 	for modifier: float in [0.5, 1.0, 1.5]:
 		for wait: int in [40, 52]:  # turns and stops at different moments of the stride
 			await stand(Vector3(-6.0, 0.0, 14.0))
@@ -364,7 +376,6 @@ func test_the_feet_stay_put_and_on_the_floor_when_starting_running_stopping_and_
 			watch.start()
 			hold(&"move_forward")
 			await ticks(wait)
-			assert_gt(watch.counted, 20, "enough drawn frames to judge by at %s" % label)
 			assert_lt(watch.slid, 0.02, "start and run at %s" % label)
 			assert_gt(watch.landed, 1, "the feet land at %s" % label)
 			watch.start()
@@ -379,6 +390,23 @@ func test_the_feet_stay_put_and_on_the_floor_when_starting_running_stopping_and_
 			assert_gt(watch.lowest, -0.015, "never in the floor at %s" % label)
 			for i: int in range(2):
 				assert_between(watch._last[i].y, -0.005, 0.02, "both feet on the floor at rest at %s" % label)
+
+
+## It must stay a run: both feet leave the floor, but briefly and not far.
+func test_the_run_stays_close_to_the_ground_without_becoming_a_shuffle() -> void:
+	tuning.copy_values_from(FeelTuning.new())
+	var watch: FootWatch = _watch_every_tick()
+	for modifier: float in [0.5, 1.0, 1.5]:
+		await stand(Vector3(-6.0, 0.0, 16.0))
+		player.speed_modifier = modifier
+		hold(&"move_forward")
+		await ticks(20)
+		watch.start()
+		await ticks(80)
+		assert_between(watch.highest, 0.03, 0.08, "the lower foot at its highest at %sx" % modifier)
+		assert_between(watch.in_air / 80.0, 0.05, 0.36, "share of the time off the ground at %sx" % modifier)
+		assert_lt(watch.slid, 0.05, "the feet still don't slide at %sx" % modifier)
+		release_all()
 
 
 ## The clips themselves must match the ground speed, before FootPlant holds the feet: relative to

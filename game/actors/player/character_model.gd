@@ -59,6 +59,7 @@ func update_motion(ground_speed: float, facing_yaw: float, sidestep: Sidestep, f
 
 	_feet.grounded = floor_normal != Vector3.ZERO
 	_feet.floor_normal = floor_normal if _feet.grounded else Vector3.UP
+	_feet.moving = move
 	_feet.still = ground_speed < MovementRules.EPSILON and not stepping
 
 

@@ -36,7 +36,13 @@ static var _shared: FeelTuning = null
 ## How much faster the run plays while both feet are off the ground. The clip hangs in the air for
 ## most of each stride. Higher means quicker, shorter strides; the feet on the ground always match
 ## the ground speed. 1 is the clip as it was made.
-@export_range(1.0, 3.0, 0.05) var run_air_speedup: float = 1.8
+@export_range(1.0, 3.0, 0.05) var run_air_speedup: float = 2.2
+## How much of the run clip's bounce is kept. Lower keeps the feet closer to the floor and on it for
+## longer. 1 is the clip as it was made, with both feet up to 25 cm off the floor; 0 never leaves it.
+@export_range(0.0, 1.0, 0.05) var run_bounce: float = 0.25
+## How high the hips stay while a foot carries the body in the run, in metres. The clip sinks to
+## 0.74. Lower is a deeper bend at every step. It counts less the more of the bounce is kept.
+@export_range(0.7, 0.95, 0.01, "suffix:m") var run_hip_height: float = 0.82
 
 @export_group("Feet")
 ## How long a foot takes to step back into place after it has been left behind, in seconds.

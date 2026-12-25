@@ -32,6 +32,8 @@ const START_PHASE: float = 0.065
 ## GROUND_TO, and the right foot half a cycle later. In the rest, 70% of it, both are in the air.
 const GROUND_FROM: float = 0.03
 const GROUND_TO: float = 0.18
+## How high the run lifts the lower of the two feet, in metres.
+const RUN_LIFT: float = 0.25
 
 
 ## How much of the pose is moving rather than idle, 0 to 1. Full at the walk clip's own speed.
@@ -67,6 +69,17 @@ static func air_rate(phase: float, run: float, speedup: float) -> float:
 	var air: float = (step - ground) / (0.5 - ground)
 	var eased: float = smoothstep(0.0, 0.1, air) * smoothstep(1.0, 0.9, air)
 	return lerpf(1.0, maxf(speedup, 1.0), eased * clampf(run, 0.0, 1.0))
+
+
+## How high the lower foot should be, in metres, when the clip has it at `height` and `bounce` (0 to
+## 1) of the clip's bounce is kept. Low heights go to the floor, so the foot lands earlier and
+## leaves later, and the rest shrinks in proportion. At 1 it is the clip's own height.
+static func flattened_height(height: float, bounce: float) -> float:
+	var kept: float = clampf(bounce, 0.0, 1.0)
+	var held: float = (1.0 - kept) * RUN_LIFT * 0.5
+	if height <= held:
+		return minf(height, 0.0) if kept < 1.0 else height
+	return (height - held) * kept * RUN_LIFT / (RUN_LIFT - held)
 
 
 ## Metres of ground one cycle covers when the walk and run are mixed by `run` (0 to 1).
