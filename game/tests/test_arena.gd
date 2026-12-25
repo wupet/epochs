@@ -101,7 +101,7 @@ func test_player_start_is_inside_the_walls_on_the_floor_and_faces_the_middle() -
 	if start == null:
 		return
 	var origin: Vector3 = start.global_position
-	assert_gt(origin.z, 10.0, "near the south edge (+Z)")
+	assert_gt(origin.z, 5.0, "in the south half (+Z)")
 	assert_lt(origin.z, 19.0, "not touching the south wall")
 	assert_almost_eq(_ground_height(origin.x, origin.z), origin.y, STEP_TOLERANCE,
 			"the floor is right under the marker")

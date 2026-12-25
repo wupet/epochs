@@ -20,7 +20,7 @@ const MODIFIER_STEP: float = 0.05
 const MAX_WIDTH: float = 560.0
 const MIN_WIDTH: float = 360.0
 const WIDTH_SHARE: float = 0.42  # of the window
-const LABEL_WIDTH: float = 190.0
+const LABEL_WIDTH: float = 175.0
 const EDGE_GAP: float = 8.0
 const FPS_INTERVAL: float = 0.25
 const SPEED_INTERVAL: float = 0.1
@@ -55,6 +55,9 @@ var file_path: String = FeelTuning.TUNING_PATH:
 			_baseline = FeelTuning.load_file(file_path)
 			_refresh()
 
+## How much bigger than normal the panel is drawn: the display's scale (DPI / 96), from 1 to 2.
+var ui_scale: float = 1.0
+
 @export var player: Player
 @export var mouse: MouseCapture
 
@@ -87,6 +90,7 @@ func _ready() -> void:
 	reset_button.pressed.connect(reset_to_file)
 	save_button.pressed.connect(save_to_file)
 	get_viewport().size_changed.connect(_fit_to_window)
+	ui_scale = scale_for_dpi(DisplayServer.screen_get_dpi(DisplayServer.window_get_current_screen()))
 	_fit_to_window()
 	set_process(false)
 	_refresh()
@@ -112,11 +116,18 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton:
 		var click: InputEventMouseButton = event as InputEventMouseButton
 		var typing: LineEdit = _focused_line_edit()
-		if click.pressed:
+		if is_open() and _is_wheel(click.button_index) and _screen_rect(panel).has_point(click.position):
+			# Over the panel the wheel only scrolls the list. A number box would otherwise take it as a
+			# step while it has the cursor, and a slider as a change.
+			if click.pressed:
+				_scroll_list(click)
+			get_viewport().set_input_as_handled()
+		elif click.pressed:
 			if click.button_index == MOUSE_BUTTON_LEFT:
 				_pressed_at = click.position
-			# A click anywhere but the number box being typed in ends the typing.
-			if typing != null and not typing.get_global_rect().has_point(click.position):
+			# A click anywhere but the number box being typed in ends the typing. (Not the wheel.)
+			if typing != null and click.button_index <= MOUSE_BUTTON_MIDDLE \
+					and not _screen_rect(typing).has_point(click.position):
 				typing.release_focus()
 		elif click.button_index == MOUSE_BUTTON_LEFT:
 			# The little arrows of a number box also put the cursor in it. That click was not typing.
@@ -151,6 +162,7 @@ func open() -> void:
 	if is_open():
 		return
 	panel.show()
+	_fit_to_window()
 	_was_captured = mouse != null and mouse.captured
 	if mouse != null:
 		mouse.click_recaptures = false
@@ -272,6 +284,8 @@ static func doc_comments(script: Script) -> Dictionary:
 func _build_modifier_row() -> void:
 	var title: Label = Label.new()
 	title.text = "Speed modifier (a test control: not saved, F5 keeps it)"
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # a long line must not make the panel wider
+	title.custom_minimum_size = Vector2(120.0, 0.0)  # (a wrapped label with no width reports a huge height)
 	title.add_theme_color_override("font_color", COLOR_HEADING)
 	_modifier_box.add_child(title)
 	var line: HBoxContainer = HBoxContainer.new()
@@ -360,12 +374,13 @@ func _new_slider(lo: float, hi: float, step: float) -> HSlider:
 	slider.step = step
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	slider.custom_minimum_size = Vector2(70.0, 24.0)
+	slider.custom_minimum_size = Vector2(50.0, 24.0)
 	var track: StyleBoxFlat = _track_style(Color(0.27, 0.3, 0.37))
 	slider.add_theme_stylebox_override("slider", track)
 	slider.add_theme_stylebox_override("grabber_area", _track_style(Color(0.4, 0.58, 0.88)))
 	slider.add_theme_stylebox_override("grabber_area_highlight", _track_style(Color(0.5, 0.68, 0.95)))
 	slider.focus_mode = Control.FOCUS_NONE  # so Space and the arrow keys still reach the game
+	slider.scrollable = false  # the wheel over the list scrolls the list, never a value
 	return slider
 
 
@@ -396,9 +411,21 @@ func _new_spin(lo: float, hi: float, step: float) -> SpinBox:
 	return spin
 
 
+static func _is_wheel(button: MouseButton) -> bool:
+	return button == MOUSE_BUTTON_WHEEL_UP or button == MOUSE_BUTTON_WHEEL_DOWN
+
+
+func _scroll_list(click: InputEventMouseButton) -> void:
+	var scroll: ScrollContainer = $Panel/Margin/Body/Scroll
+	var direction: float = 1.0 if click.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1.0
+	# The same step ScrollContainer takes itself: an eighth of a page.
+	var step: float = scroll.get_v_scroll_bar().page / 8.0 * maxf(click.factor, 1.0)
+	scroll.scroll_vertical += roundi(direction * step)
+
+
 func _was_on_arrows(spin: SpinBox) -> bool:
-	var box: Rect2 = spin.get_global_rect()
-	return box.has_point(_pressed_at) and _pressed_at.x > box.end.x - ARROWS_WIDTH
+	var box: Rect2 = _screen_rect(spin)
+	return box.has_point(_pressed_at) and _pressed_at.x > box.end.x - ARROWS_WIDTH * ui_scale
 
 
 ## Takes the cursor out of a number box that an arrow click put it in. The box's text can still be the
@@ -478,10 +505,32 @@ func _focused_line_edit() -> LineEdit:
 	return get_viewport().gui_get_focus_owner() as LineEdit
 
 
+## The panel's scale for a display of `dpi` dots per inch: 1 at 96 (100%), 1.5 at 144 (150%), at most 2.
+static func scale_for_dpi(dpi: int) -> float:
+	return clampf(float(dpi) / 96.0 if dpi > 0 else 1.0, 1.0, 2.0)
+
+
+## Makes the panel bigger (or back to normal) and fits it to the window. The window itself doesn't
+## scale with the display, so on a 150% screen the panel would be small without this.
+func set_ui_scale(value: float) -> void:
+	ui_scale = value
+	_fit_to_window()
+
+
+## The panel on the right edge, `ui_scale` times the size, as tall as the window.
 func _fit_to_window() -> void:
-	var width: float = get_viewport().get_visible_rect().size.x
-	var panel_width: float = clampf(width * WIDTH_SHARE, MIN_WIDTH, MAX_WIDTH)
-	panel.offset_right = -EDGE_GAP
-	panel.offset_left = -EDGE_GAP - panel_width
-	panel.offset_top = EDGE_GAP
-	panel.offset_bottom = -EDGE_GAP
+	var view: Vector2 = get_viewport().get_visible_rect().size
+	var wanted: float = clampf(view.x * WIDTH_SHARE, MIN_WIDTH * ui_scale, MAX_WIDTH * ui_scale)
+	# Local units (before the scale). The panel never goes narrower than what its rows need.
+	var width: float = maxf(wanted / ui_scale, panel.get_combined_minimum_size().x)
+	# (Not the minimum height: wrapped labels report a huge one until they have been laid out.)
+	var height: float = (view.y - 2.0 * EDGE_GAP) / ui_scale
+	panel.pivot_offset = Vector2.ZERO
+	panel.scale = Vector2.ONE * ui_scale
+	panel.size = Vector2(width, height)
+	panel.position = Vector2(view.x - EDGE_GAP - width * ui_scale, EDGE_GAP)
+
+
+## A control's rectangle on the screen, with the panel's scale taken into account.
+func _screen_rect(control: Control) -> Rect2:
+	return control.get_global_transform() * Rect2(Vector2.ZERO, control.size)

@@ -272,3 +272,35 @@ func test_the_mouse_turns_the_camera_at_once_and_only_while_captured() -> void:
 	mouse.release()
 	_move_mouse(Vector2(100, 0))
 	assert_almost_eq(rig.global_rotation.y, turned, 0.0001, "released: no orbit")
+
+
+## How far the camera is from the point it orbits.
+func _camera_distance() -> float:
+	return camera.global_position.distance_to(rig.global_position)
+
+
+func _wait_frames(count: int) -> void:
+	for i: int in range(count):
+		await get_tree().process_frame
+
+
+func test_the_start_gives_the_camera_its_full_distance_with_room_to_zoom_out() -> void:
+	await _wait_frames(10)
+	assert_almost_eq(_camera_distance(), tuning.camera_distance, 0.01, "full distance at the start")
+	rig.zoom(tuning.camera_distance_max)
+	await _wait_frames(120)
+	assert_almost_eq(_camera_distance(), tuning.camera_distance_max, 0.01, "and zooming out works from the start")
+
+
+func test_after_f5_the_camera_has_its_full_distance_and_can_zoom_out_to_the_maximum() -> void:
+	await stand(OPEN_FLOOR)
+	var event: InputEventAction = InputEventAction.new()
+	event.action = &"reset_arena"
+	event.pressed = true
+	get_viewport().push_input(event)
+	await ticks(2)
+	await _wait_frames(10)
+	assert_almost_eq(_camera_distance(), tuning.camera_distance, 0.01, "full distance after F5")
+	rig.zoom(tuning.camera_distance_max)
+	await _wait_frames(120)
+	assert_almost_eq(_camera_distance(), tuning.camera_distance_max, 0.01, "8 m from the start point")

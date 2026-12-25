@@ -16,11 +16,11 @@ static var _shared: FeelTuning = null
 ## the speed modifier (MovementRules.effective_speed), never this alone.
 @export_range(1.0, 12.0, 0.1, "suffix:m/s") var move_speed: float = 5.5
 ## How fast the player speeds up, in m/s per second, at modifier 1.0. Scaled by the modifier, so
-## reaching full speed takes the same time at any modifier. About 0.2 s to full speed at 5.5 m/s.
-@export_range(2.0, 100.0, 0.5, "suffix:m/s²") var acceleration: float = 27.5
+## reaching full speed takes the same time at any modifier. About 0.3 s to full speed at 5.5 m/s.
+@export_range(2.0, 100.0, 0.5, "suffix:m/s²") var acceleration: float = 18.0
 ## How fast the player slows down when there is no input (or the top speed drops), at modifier
 ## 1.0. Slightly faster than acceleration, so stopping feels crisp.
-@export_range(2.0, 100.0, 0.5, "suffix:m/s²") var deceleration: float = 36.0
+@export_range(2.0, 100.0, 0.5, "suffix:m/s²") var deceleration: float = 24.0
 ## How fast the character turns to face its movement, in degrees per second.
 @export_range(90.0, 2000.0, 10.0, "suffix:°/s") var turn_speed_deg: float = 720.0
 ## The ground speed (m/s) at which the walk animation has fully become the run animation.
@@ -65,10 +65,11 @@ static var _shared: FeelTuning = null
 ## Height of the point the camera orbits, in metres above the player's feet. About shoulder height.
 @export_range(0.5, 2.5, 0.05, "suffix:m") var camera_height: float = 1.5
 ## The camera's vertical field of view, in degrees.
-@export_range(40.0, 100.0, 1.0, "suffix:°") var camera_fov: float = 70.0
+@export_range(40.0, 100.0, 1.0, "suffix:°") var camera_fov: float = 60.0
 ## The camera's pitch at the start and after F5, in degrees. Negative looks down on the player.
 @export_range(-60.0, 30.0, 1.0, "suffix:°") var camera_start_pitch_deg: float = -14.0
-## The camera's default distance from the player, in metres.
+## The camera's default distance from the player, in metres. The slider goes to 12, but the camera
+## never goes beyond the Camera distance min and max rows below: they clamp this.
 @export_range(1.0, 12.0, 0.1, "suffix:m") var camera_distance: float = 4.5
 ## Closest the mouse wheel can bring the camera, in metres.
 @export_range(0.5, 6.0, 0.1, "suffix:m") var camera_distance_min: float = 2.0

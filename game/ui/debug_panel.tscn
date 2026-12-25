@@ -15,16 +15,7 @@ script = ExtResource("1_panel")
 
 [node name="Panel" type="PanelContainer" parent="."]
 visible = false
-anchors_preset = 11
-anchor_left = 1.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = -468.0
-offset_top = 8.0
-offset_right = -8.0
-offset_bottom = -8.0
-grow_horizontal = 0
-grow_vertical = 2
+layout_mode = 0
 theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
 
 [node name="Margin" type="MarginContainer" parent="Panel"]
@@ -49,6 +40,8 @@ text = "FPS"
 
 [node name="Speed" type="Label" parent="Panel/Margin/Body"]
 layout_mode = 2
+custom_minimum_size = Vector2(120, 0)
+autowrap_mode = 3
 text = "Speed"
 
 [node name="Modifier" type="VBoxContainer" parent="Panel/Margin/Body"]
@@ -72,11 +65,14 @@ text = "Save to feel.tres"
 
 [node name="Dirty" type="Label" parent="Panel/Margin/Body"]
 layout_mode = 2
+custom_minimum_size = Vector2(120, 0)
+autowrap_mode = 3
 text = "Dirty"
 
 [node name="Message" type="Label" parent="Panel/Margin/Body"]
 visible = false
 layout_mode = 2
+custom_minimum_size = Vector2(120, 0)
 autowrap_mode = 3
 
 [node name="Separator" type="HSeparator" parent="Panel/Margin/Body"]

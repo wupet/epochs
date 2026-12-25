@@ -21,7 +21,7 @@ The feel test (Godot): see `docs/feel-test-brief.md`. Milestone F.1 (project, ca
 - Engine: Godot 4.8 (standard build, not .NET), Forward+ renderer, Jolt physics.
 - Language: GDScript with static types everywhere (`var speed: float = 5.0`, typed parameters and return values). The `untyped_declaration` warning is on.
 - Tests: GUT 9.7.1, vendored in `game/addons/gut/`. Run headless from the command line.
-- Editor connection: Godot AI 4.6.2, vendored in `game/addons/godot_ai/`. It works only while the Godot editor is open, listens only on this machine, and stays off in headless runs. Keep its telemetry off, and don't update it without asking Peter.
+- Editor connection: Godot AI 4.6.2, vendored in `game/addons/godot_ai/`. Its editor plugin works only while the Godot editor is open and listens only on this machine, and it stays off in headless runs. A small game helper autoload (`_mcp_game_helper`) still loads in every run, headless included, and prints one line. Keep its telemetry off, and don't update it without asking Peter.
 - **Ask Peter before adding any addon or dependency.** Record every outside asset in `game/CREDITS.md`.
 - Rules (movement, combat maths, camera maths) live in plain `RefCounted` scripts with no nodes, and are tested. Nodes call into them. Judge feel by playing.
 - Every feel number lives in one Resource, `game/tuning/feel.tres`, edited live by the F1 debug panel. Nothing that changes feel is hard-coded.

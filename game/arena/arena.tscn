@@ -83,7 +83,7 @@ directional_shadow_max_distance = 80.0
 
 ; The player starts near the south edge (+Z), facing -Z, which is the middle of the arena.
 [node name="PlayerStart" type="Marker3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 16)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 10)
 
 [node name="Floor" type="StaticBody3D" parent="." groups=["solid"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)

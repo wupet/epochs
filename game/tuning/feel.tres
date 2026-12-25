@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1_feel")
 move_speed = 5.5
-acceleration = 27.5
-deceleration = 36.0
+acceleration = 18.0
+deceleration = 24.0
 turn_speed_deg = 720.0
 walk_run_blend_speed = 5.0
 anim_blend_time = 0.1
@@ -23,7 +23,7 @@ pitch_min_deg = -60.0
 pitch_max_deg = 35.0
 camera_follow_speed = 25.0
 camera_height = 1.5
-camera_fov = 70.0
+camera_fov = 60.0
 camera_start_pitch_deg = -14.0
 camera_distance = 4.5
 camera_distance_min = 2.0

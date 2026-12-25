@@ -60,12 +60,22 @@ func _click_at(position: Vector2) -> void:
 ## Opens the panel and puts it where GUT's own controls are not, so a click can land on it.
 func _open_in_clear_space() -> void:
 	panel.open()
-	panel.panel.anchor_left = 0.0
-	panel.panel.anchor_right = 0.0
-	panel.panel.offset_left = 400.0
-	panel.panel.offset_right = 700.0
-	panel.panel.offset_top = 100.0
-	panel.panel.offset_bottom = 500.0
+	panel.panel.scale = Vector2.ONE
+	panel.panel.position = Vector2(400.0, 100.0)
+	panel.panel.size = Vector2(420.0, 400.0)
+
+
+## Turns the wheel `clicks` times at `position` (positive scrolls down).
+func _wheel_at(position: Vector2, clicks: int) -> void:
+	for i: int in range(absi(clicks)):
+		for pressed: bool in [true, false]:
+			var event: InputEventMouseButton = InputEventMouseButton.new()
+			event.button_index = MOUSE_BUTTON_WHEEL_DOWN if clicks > 0 else MOUSE_BUTTON_WHEEL_UP
+			event.pressed = pressed
+			event.factor = 1.0
+			event.position = position
+			event.global_position = position
+			get_viewport().push_input(event)
 
 
 func _tuning_properties() -> Array[String]:
@@ -346,6 +356,7 @@ func test_a_number_box_being_typed_in_takes_the_keys_until_enter() -> void:
 
 func test_a_click_away_gives_the_keys_back() -> void:
 	_open_in_clear_space()
+	await get_tree().process_frame  # the layout
 	var edit: LineEdit = panel.row_for("move_speed").spin.get_line_edit()
 	edit.grab_focus()
 	_click_at(GAME_VIEW)
@@ -369,6 +380,43 @@ func test_clicking_a_number_boxs_arrows_steps_the_value_and_does_not_keep_the_ke
 	assert_almost_eq(row.slider.value, tuning.move_speed, 0.0001)
 	_click_at(Vector2(box.position.x + 20.0, box.position.y + 15.0))  # the number itself
 	assert_eq(get_viewport().gui_get_focus_owner(), row.spin.get_line_edit(), "a click on the number is typing")
+
+
+func test_the_wheel_over_the_list_only_scrolls_it() -> void:
+	_open_in_clear_space()
+	await get_tree().process_frame
+	var scroll: ScrollContainer = panel.get_node("Panel/Margin/Body/Scroll") as ScrollContainer
+	var before: Dictionary = _snapshot()
+	var modifier_before: float = panel.modifier_slider.value
+	for control: Control in [panel.row_for("move_speed").slider, panel.row_for("move_speed").spin,
+			panel.row_for("acceleration").slider, panel.row_for("acceleration").spin]:
+		assert_gt(control.get_global_rect().size.x, 0.0)
+		_wheel_at(control.get_global_rect().get_center(), 5)
+	assert_eq(_snapshot(), before, "no value moved")
+	assert_gt(scroll.scroll_vertical, 0, "the list scrolled")
+	var down: int = scroll.scroll_vertical
+	_wheel_at(panel.row_for("acceleration").slider.get_global_rect().get_center(), -2)
+	assert_lt(scroll.scroll_vertical, down, "and scrolls back up")
+	# the modifier slider is above the list, not in it
+	_wheel_at(panel.modifier_slider.get_global_rect().get_center(), 5)
+	_wheel_at(panel.modifier_spin.get_global_rect().get_center(), 5)
+	assert_eq(panel.modifier_slider.value, modifier_before, "the modifier slider ignores the wheel")
+	assert_eq(player.speed_modifier, modifier_before)
+	assert_eq(_snapshot(), before)
+
+
+func test_the_wheel_does_not_change_a_number_box_being_typed_in_nor_end_the_typing() -> void:
+	_open_in_clear_space()
+	await get_tree().process_frame
+	var row: DebugPanel.Row = panel.row_for("move_speed")
+	var edit: LineEdit = row.spin.get_line_edit()
+	edit.grab_focus()
+	var before: float = tuning.move_speed
+	_wheel_at(row.spin.get_global_rect().get_center(), 3)
+	_wheel_at(row.slider.get_global_rect().get_center(), 3)
+	_wheel_at(panel.row_for("acceleration").slider.get_global_rect().get_center(), -3)
+	assert_eq(tuning.move_speed, before, "the value did not move")
+	assert_eq(get_viewport().gui_get_focus_owner(), edit, "and the typing goes on")
 
 
 func test_typing_a_value_in_the_number_box_sets_it() -> void:
@@ -442,6 +490,36 @@ func test_f1_works_while_typing_in_a_number_box() -> void:
 	_action(&"debug_panel")
 	assert_false(panel.is_open())
 	assert_null(get_viewport().gui_get_focus_owner())
+
+
+func test_the_scale_follows_the_display_and_the_panel_stays_on_the_right_edge() -> void:
+	assert_eq(DebugPanel.scale_for_dpi(96), 1.0)
+	assert_eq(DebugPanel.scale_for_dpi(144), 1.5, "150% scaling")
+	assert_eq(DebugPanel.scale_for_dpi(60), 1.0, "never smaller than normal")
+	assert_eq(DebugPanel.scale_for_dpi(400), 2.0, "or bigger than twice")
+	assert_eq(DebugPanel.scale_for_dpi(0), 1.0, "no dpi known")
+	var view: Vector2 = get_viewport().get_visible_rect().size
+	for scale_value: float in [1.0, 1.5, 2.0]:
+		panel.set_ui_scale(scale_value)
+		panel.open()
+		var rect: Rect2 = panel.panel.get_global_transform() * Rect2(Vector2.ZERO, panel.panel.size)
+		assert_eq(panel.panel.scale, Vector2.ONE * scale_value)
+		assert_almost_eq(rect.end.x, view.x - 8.0, 0.01, "right edge at scale %s" % scale_value)
+		assert_almost_eq(rect.position.y, 8.0, 0.01, "top at scale %s" % scale_value)
+		assert_gte(rect.size.y, view.y - 16.0 - 0.01, "as tall as the window at scale %s" % scale_value)
+		panel.close()
+	panel.set_ui_scale(1.0)
+
+
+func test_the_wheel_is_swallowed_over_a_scaled_panel_too() -> void:
+	panel.set_ui_scale(1.5)
+	panel.open()
+	await get_tree().process_frame
+	var before: Dictionary = _snapshot()
+	var spot: Vector2 = panel.panel.get_global_transform() * (panel.row_for("move_speed").slider.get_global_rect().get_center() - panel.panel.global_position)
+	_wheel_at(spot, 5)
+	assert_eq(_snapshot(), before)
+	panel.set_ui_scale(1.0)
 
 
 func test_the_character_can_be_walked_with_the_panel_open() -> void:
