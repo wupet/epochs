@@ -47,7 +47,7 @@ Run from the repo root in Git Bash. `GODOT` is a user environment variable holdi
 - Import (after adding files or `class_name` scripts): `"$GODOT" --headless --path game --import`
 - Tests: `"$GODOT" --headless --path game -s addons/gut/gut_cmdln.gd -gdir=res://tests -ginclude_subdirs -gexit`. Exit code 0 means pass, 1 means a test failed.
 - Play: `"$GODOT" --path game`
-- A test script with a parse error is skipped with only a warning and the run still exits 0. Read the output for `SCRIPT ERROR` and `Ignoring script`.
+- GUT itself skips a test script that fails to parse and still exits 0. `tests/test_scripts_load.gd` closes that gap: it loads every `.gd` outside `addons/`, fails naming any that don't, and fails any `tests/test_*.gd` that doesn't extend `GutTest`. Keep it.
 
 ## Working style
 
