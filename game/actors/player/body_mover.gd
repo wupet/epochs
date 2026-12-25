@@ -81,6 +81,9 @@ func walk(flat: Vector3, delta: float, share: float = 1.0) -> void:
 
 	_no_further(from, wanted)
 	var missed: float = (from + wanted - _flat_at(_body.global_position, from.y)).length()
+	if missed <= SHORT:  # it only just touched something: that must not cost the player their speed
+		blocked = false
+		flat_velocity = flat
 	if not (missed > SHORT and _step(from, wanted, missed, _tuning.step_height, _tuning.step_height)):
 		if _body.is_on_floor():
 			_stand(_body.global_position, _body.get_floor_normal())

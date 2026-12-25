@@ -615,3 +615,17 @@ func test_the_camera_follows_the_drawn_character_from_a_point_clear_of_everythin
 	assert_gt(_height() - player.drawn_position().y, 0.1, "drawn below the body")
 	assert_almost_eq(rig._follow_point().y, player.drawn_position().y + tuning.camera_height, 0.001)
 	assert_almost_eq(rig._clear_point().y, _height() + tuning.camera_height, 0.001)
+
+
+func test_running_up_the_arena_s_steps_never_slows_down_wherever_it_starts() -> void:
+	# A tick that only just touched the side of a step used to stop the player dead.
+	for modifier: float in MODIFIERS:
+		var speed: float = tuning.move_speed * modifier
+		for i: int in range(30):
+			_put(Vector3(5.5 + i * speed * TICK / 30.0, 0.0, 0.0), -90.0, modifier)  # 30 places within one tick's move
+			hold(&"move_forward")
+			_play(10)
+			var speeds: Array[float] = []
+			_play(int(45 / modifier), func(tick: int) -> void: speeds.append(player.ground_speed()))
+			assert_gt(speeds.min() as float, speed * 0.9, "slowest at %sx, start %d" % [modifier, i])
+		assert_almost_eq(player.global_position.y, 0.9, 0.02, "got to the top at %sx" % modifier)
