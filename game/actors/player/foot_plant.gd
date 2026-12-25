@@ -23,8 +23,14 @@ const HEEL_BACK: float = 0.05
 ## How far the sole reaches below the body model's own floor level, in metres.
 const SOLE_DEPTH: float = 0.0095
 
-## Whether the player stands on something.
-var grounded: bool = false
+## Whether the player stands on something. The ground of a landing is taken at once: easing to it from
+## where the feet were a moment ago, in the air, would keep them up while the body is already down.
+var grounded: bool = false:
+	set(value):
+		if value and not grounded:
+			for ground: FootGround in _grounds:
+				ground.reset()
+		grounded = value
 ## How much of the pose is moving rather than standing, 0 to 1.
 var moving: float = 0.0
 ## Whether the player stands still.
@@ -75,6 +81,17 @@ func reset() -> void:
 	for i: int in range(SIDES.size()):
 		_locks[i].reset()
 		_grounds[i].reset()
+
+
+## Whether foot 0 or 1 is on the ground and held there.
+func is_planted(foot: int) -> bool:
+	return _locks[foot].state == FootLock.State.PLANTED
+
+
+## Whether foot 0 or 1 is in front of the body, the way it moves.
+func is_in_front(foot: int) -> bool:
+	var ball: Vector3 = get_skeleton().get_bone_global_pose(_legs[foot][3] as int).origin
+	return velocity.dot(get_skeleton().get_global_transform_interpolated() * ball - body.get_global_transform_interpolated().origin) > 0.0
 
 
 func _process_modification_with_delta(delta: float) -> void:

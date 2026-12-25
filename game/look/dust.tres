@@ -1,0 +1,13 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://look/dust.gdshader" id="1_dust"]
+
+[resource]
+shader = ExtResource("1_dust")
+shader_parameter/base_color = Color(0.72, 0.69, 0.64, 1)
+shader_parameter/thickness = 0.55
+shader_parameter/edge_softness = 0.7
+shader_parameter/mid_light = 0.75
+shader_parameter/mid_edge = -0.35
+shader_parameter/lit_edge = 0.2
+shader_parameter/band_softness = 0.08

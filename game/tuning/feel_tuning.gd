@@ -115,6 +115,74 @@ static var _shared: FeelTuning = null
 ## they were. 0 is not at all, 1 is all the way.
 @export_range(0.0, 1.0, 0.05) var sidestep_leg_turn: float = 1.0
 
+@export_group("Weight")
+## How loud all of the character's sounds are together. 0 is silent, 1 is as made.
+@export_range(0.0, 2.0, 0.05) var sound_volume: float = 1.0
+## The camera distance at which the sounds are as loud as set here, in metres. Closer is a little
+## louder and further is quieter.
+@export_range(1.0, 20.0, 0.5, "suffix:m") var sound_distance: float = 4.5
+## How far each sound's pitch may be off at random, up or down, as a share. Keeps steps from sounding
+## alike.
+@export_range(0.0, 0.5, 0.01) var sound_pitch_spread: float = 0.07
+## How much quieter a sound may be at random, as a share.
+@export_range(0.0, 0.8, 0.01) var sound_volume_spread: float = 0.2
+## How loud a footstep is at running speed.
+@export_range(0.0, 1.0, 0.01) var footstep_volume: float = 0.5
+## How loud the slowest footstep is, as a share of one at running speed.
+@export_range(0.0, 1.0, 0.05) var footstep_slow_volume: float = 0.35
+## Slower than this a foot makes no sound, so standing still and shuffling into place are silent.
+@export_range(0.1, 5.0, 0.1, "suffix:m/s") var footstep_least_speed: float = 0.8
+## The least time between two sounds of the same foot, in seconds. After a landing it counts for both feet.
+@export_range(0.0, 0.5, 0.01, "suffix:s") var footstep_least_gap: float = 0.2
+## How loud a hard landing is. Softer ones come down to half of it.
+@export_range(0.0, 1.0, 0.01) var landing_volume: float = 0.9
+## How loud the push-off of a jump is.
+@export_range(0.0, 1.0, 0.01) var jump_volume: float = 0.35
+## How loud the scuff of a stop or a sharp turn is.
+@export_range(0.0, 1.0, 0.01) var scuff_volume: float = 0.3
+## A landing no faster than this has no weight: no knee-bend and no dust. Dropping off a step of
+## step_height lands at 5.8 m/s, a jump on the flat at 10.
+@export_range(0.0, 20.0, 0.1, "suffix:m/s") var landing_least_speed: float = 5.6
+## A landing this fast has full weight: the deepest knee-bend, the most dust, the loudest thud.
+## Coming off the 2 m ledge is about 13.
+@export_range(1.0, 30.0, 0.1, "suffix:m/s") var landing_full_speed: float = 13.0
+## How far the knees bend on a landing with full weight, in metres. It only shows; it never slows the
+## player down.
+@export_range(0.0, 0.4, 0.01, "suffix:m") var landing_bend_depth: float = 0.18
+## Seconds from landing to the lowest point. Coming back up takes about four times as long.
+@export_range(0.0, 0.3, 0.005, "suffix:s") var landing_bend_time: float = 0.06
+## Seconds for the legs to change into the jump pose. The jump itself never waits for it.
+@export_range(0.0, 0.5, 0.01, "suffix:s") var air_blend_time: float = 0.07
+## The same for going off an edge without a jump. Slower, so the legs don't snap out of the stride.
+@export_range(0.0, 0.5, 0.01, "suffix:s") var fall_blend_time: float = 0.15
+## Seconds for the legs to change from the air pose back to running or standing after a landing.
+@export_range(0.0, 0.5, 0.01, "suffix:s") var landing_blend_time: float = 0.12
+## The fall speed at which the legs have reached out for the ground after a jump.
+@export_range(0.5, 20.0, 0.5, "suffix:m/s") var air_reach_speed: float = 7.0
+## How wide the dust puff of a start is, in metres. 0 is no dust, as for all of these.
+@export_range(0.0, 2.0, 0.05, "suffix:m") var dust_start_size: float = 0.7
+## How wide the puff of a stop is, in metres.
+@export_range(0.0, 2.0, 0.05, "suffix:m") var dust_stop_size: float = 0.75
+## How wide the puff of a sharp turn is, in metres.
+@export_range(0.0, 2.0, 0.05, "suffix:m") var dust_turn_size: float = 0.85
+## How wide the puff of a sidestep's push-off is, in metres.
+@export_range(0.0, 2.0, 0.05, "suffix:m") var dust_sidestep_size: float = 0.8
+## How wide the puff of a jump's take-off is, in metres.
+@export_range(0.0, 2.0, 0.05, "suffix:m") var dust_jump_size: float = 0.8
+## How wide the puff of a landing with full weight is, in metres. Softer ones are smaller.
+@export_range(0.0, 2.0, 0.05, "suffix:m") var dust_land_size: float = 1.4
+## How long a puff lasts, in seconds.
+@export_range(0.05, 2.0, 0.05, "suffix:s") var dust_time: float = 0.45
+## How high the dust rises, as a share of the puff's width.
+@export_range(0.0, 1.0, 0.05) var dust_rise: float = 0.15
+## A turn at least this sharp makes dust, in degrees. 180 is right round.
+@export_range(10.0, 180.0, 1.0, "suffix:°") var dust_turn_deg: float = 80.0
+## Starts, stops and turns count once the player really moves this fast, as a share of running speed.
+## Pushing against a wall doesn't.
+@export_range(0.1, 1.0, 0.05) var dust_least_speed: float = 0.3
+## The least time from any puff to the next start, stop or turn that makes one, in seconds.
+@export_range(0.1, 2.0, 0.05, "suffix:s") var dust_least_gap: float = 0.3
+
 @export_group("Camera")
 ## Degrees of camera rotation per pixel of mouse movement.
 @export_range(0.02, 0.5, 0.005, "suffix:°/px") var mouse_sensitivity: float = 0.12

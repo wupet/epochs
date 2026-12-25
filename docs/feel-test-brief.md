@@ -76,7 +76,8 @@ These come straight from the design doc. Don't change them without asking.
 | Light swing | Left mouse, tap |
 | Heavy swing | Left mouse, hold |
 | Guard / parry | Right mouse (hold to guard; press just before a hit to parry) |
-| Sidestep | Space |
+| Jump | Space |
+| Sidestep | Left Shift |
 | Hard lock toggle | Middle mouse or Tab |
 | Abilities | 1 and 2 |
 | Debug panel | F1 |

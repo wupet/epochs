@@ -20,6 +20,7 @@ var view_yaw: float = 0.0
 var facing_yaw: float = 0.0
 
 @onready var _model: CharacterModel = $Model
+@onready var _effects: FootEffects = $Effects
 @onready var _shape: CollisionShape3D = $Shape
 
 var _tuning: FeelTuning = FeelTuning.load_shared()
@@ -27,6 +28,7 @@ var _sidestep: Sidestep = Sidestep.new(_tuning)
 var _sidestep_requested: bool = false
 var _jump: Jump = Jump.new(_tuning)
 var _height: HeightEase = HeightEase.new(_tuning)
+var _bend: LandingBend = LandingBend.new(_tuning)
 var _mover: BodyMover = null
 var _velocity_over_ground: Vector3 = Vector3.ZERO  # what the last tick really did, horizontal
 var _walk_velocity: Vector3 = Vector3.ZERO  # horizontal, over the ground
@@ -90,8 +92,11 @@ func _physics_process(delta: float) -> void:
 	_height.advance(delta)
 	if absf(_mover.step_rise) > StepRules.SLACK:
 		_height.moved(_mover.step_rise)
-	_model.update_motion(ground_speed(), facing_yaw, _sidestep, is_grounded(), _height.offset)
+	_bend.advance(delta)
 	_tell(was_grounded, climb)
+	_model.update_motion(ground_speed(), facing_yaw, _sidestep, is_grounded(), _height.offset - _bend.depth, vertical_speed())
+	_effects.follow(delta, _velocity_over_ground, held, MovementRules.effective_speed(_tuning.move_speed, speed_modifier),
+			_mover.floor_normal(), is_grounded() and not in_air, stepped)
 
 
 ## Says when the feet leave the ground and come back to it. `climb` is the vertical velocity that the
@@ -102,6 +107,7 @@ func _tell(was_grounded: bool, climb: float) -> void:
 	if is_grounded():
 		var fall_speed: float = _jump.land()
 		if _jump.started or not was_grounded:
+			_bend.land(fall_speed)
 			landed.emit(fall_speed)
 	elif _mover.hit_ceiling():
 		_jump.stop_rising()
@@ -147,9 +153,10 @@ func ground_speed() -> float:
 
 
 ## Where the character is drawn, at the feet, between two ticks. It eases over steps, which the
-## body goes up at once.
+## body goes up at once. The knee-bend of a landing is left out, so the camera doesn't dip with it.
 func drawn_position() -> Vector3:
-	return _model.get_global_transform_interpolated().origin
+	var bend: float = lerpf(_bend.last_depth, _bend.depth, Engine.get_physics_interpolation_fraction())
+	return _model.get_global_transform_interpolated().origin + Vector3.UP * bend
 
 
 ## Fades the character when the camera is too close to it: 0 is solid, 1 is hidden.
@@ -170,6 +177,8 @@ func reset_to(start: Transform3D) -> void:
 	_sidestep_requested = false
 	_jump.reset()
 	_height.reset()
+	_bend.reset()
+	_effects.clear()
 	_mover.reset()
 	_velocity_over_ground = Vector3.ZERO
 	_model.reset_pose(facing_yaw)

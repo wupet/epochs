@@ -5,6 +5,9 @@
 [ext_resource type="PackedScene" path="res://assets/characters/Superhero_Male_FullBody.gltf" id="3_body"]
 [ext_resource type="AnimationLibrary" path="res://assets/characters/UAL1_Standard.glb" id="4_clips"]
 [ext_resource type="AnimationNodeBlendTree" path="res://actors/player/locomotion_tree.tres" id="5_tree"]
+[ext_resource type="Script" path="res://actors/player/foot_effects.gd" id="6_effects"]
+[ext_resource type="Script" path="res://actors/player/dust.gd" id="7_dust"]
+[ext_resource type="Material" path="res://look/dust.tres" id="8_dust"]
 
 [sub_resource type="CapsuleShape3D" id="capsule"]
 radius = 0.35
@@ -36,3 +39,14 @@ libraries/ = ExtResource("4_clips")
 root_node = NodePath("../Body")
 tree_root = ExtResource("5_tree")
 anim_player = NodePath("../AnimationPlayer")
+
+[node name="Effects" type="Node3D" parent="."]
+script = ExtResource("6_effects")
+
+; It stays at the world's own origin, so the dust stays where it was made.
+[node name="Dust" type="MultiMeshInstance3D" parent="Effects"]
+physics_interpolation_mode = 2
+top_level = true
+material_override = ExtResource("8_dust")
+cast_shadow = 0
+script = ExtResource("7_dust")

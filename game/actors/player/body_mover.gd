@@ -63,6 +63,11 @@ func look() -> void:
 		_stand(at, _hit.get_normal())
 
 
+## The normal of the ground under the player.
+func floor_normal() -> Vector3:
+	return _normal
+
+
 ## Walks at `flat` (horizontal, over the ground) for `share` of a tick of `delta` seconds.
 ## `top_speed` is how fast the player can run now.
 func walk(flat: Vector3, delta: float, top_speed: float, share: float = 1.0) -> void:

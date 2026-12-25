@@ -289,7 +289,7 @@ mesh = SubResource("platformnear_mesh")
 shape = SubResource("platformnear_shape")
 
 [node name="PlatformFar" type="StaticBody3D" parent="." groups=["solid"]]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16.2, 0.45, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15.8, 0.45, 0)
 
 [node name="Mesh" type="MeshInstance3D" parent="PlatformFar"]
 mesh = SubResource("platformfar_mesh")

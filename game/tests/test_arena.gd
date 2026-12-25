@@ -136,8 +136,11 @@ func test_the_steps_rise_by_what_can_be_stepped_up() -> void:
 		heights.append(_ground_height(x, 0.0))
 	for i: int in range(3):
 		assert_between(heights[i + 1] - heights[i], 0.19, 0.401, "rise %d" % (i + 1))
-	assert_almost_eq(_ground_height(16.2, 0.0), heights[3], SIZE_TOLERANCE, "the far platform is as high")
-	assert_almost_eq(_ground_height(13.15, 0.0), 0.0, SIZE_TOLERANCE, "with a gap between")
+	assert_almost_eq(_ground_height(15.8, 0.0), heights[3], SIZE_TOLERANCE, "the far platform is as high")
+	for x: float in [11.65, 14.25]:
+		assert_almost_eq(_ground_height(x, 0.0), 0.0, SIZE_TOLERANCE, "with a gap of 2.7 m between, at %s" % x)
+	for x: float in [11.55, 14.35]:
+		assert_almost_eq(_ground_height(x, 0.0), heights[3], SIZE_TOLERANCE, "and no wider, at %s" % x)
 	assert_almost_eq(_ground_height(-15.0, -9.0), 1.0, SIZE_TOLERANCE, "the low wall")
 
 

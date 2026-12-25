@@ -303,9 +303,9 @@ func test_the_one_metre_wall_can_be_cleared_from_a_run_and_from_beside_it() -> v
 	assert_almost_eq(_height(), 1.0, 0.03, "standing on top")
 
 
-func test_a_running_jump_clears_the_gap_and_a_standing_one_does_not() -> void:
+func test_a_running_jump_clears_the_gap_and_a_standing_one_only_from_the_edge() -> void:
 	await get_tree().physics_frame
-	var edge: float = 11.6  # of the near platform; the far one starts at 14.7
+	var edge: float = 11.6  # of the near platform; the far one starts at 14.3
 	var cleared: Array[float] = []
 	for step: int in range(-8, 17):
 		var at: float = edge + step * 0.05
@@ -318,15 +318,15 @@ func test_a_running_jump_clears_the_gap_and_a_standing_one_does_not() -> void:
 		if player.is_grounded() and _height() > 0.85:
 			cleared.append(step * 0.05)
 	gut.p("gap cleared when jumping at these distances past the edge: %s" % [cleared])
-	assert_gt(cleared.size(), 11, "a jump over at least 0.6 m of the run-up clears it")
+	assert_gt(cleared.size(), 19, "a jump over at least 1 m of the run-up clears it")
 	assert_true(cleared.has(0.0), "from the edge itself")
-	for from: float in [-0.3, 0.0, 0.1, 0.2, 0.24]:  # 0.24 is as far out as anyone can stand
+	for from: float in [-0.5, -0.3]:
 		_put(Vector3(edge + from, 0.9, 0.0), -90.0)
 		_play(5)
 		player.request_jump()
 		hold(&"move_forward")
 		_play(60)
-		assert_almost_eq(_height(), 0.0, 0.02, "standing jump from %s m past the edge" % from)
+		assert_almost_eq(_height(), 0.0, 0.02, "standing jump from %s m before the edge" % -from)
 
 
 # --- stepping up and down ---
