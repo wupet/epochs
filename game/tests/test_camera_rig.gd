@@ -207,6 +207,7 @@ func test_the_drawn_camera_keeps_the_player_near_the_centre() -> void:
 	assert_almost_eq(player.ground_speed(), 7.5, 0.02)
 	assert_gt(lag[0], 0.05, "the follow is smoothed")
 	assert_lt(lag[0], 7.5 / 25.0 + 0.01, "it never trails by more than speed / follow speed")
+	assert_gt(lag[0], 7.5 / 25.0 - 0.01, "nor by less, at whatever frame rate this runs")
 
 
 func test_a_wall_pulls_the_camera_in_at_once_and_lets_it_out_gently() -> void:
@@ -217,6 +218,7 @@ func test_a_wall_pulls_the_camera_in_at_once_and_lets_it_out_gently() -> void:
 	player.set_physics_process(false)
 	player.reset_to(Transform3D(Basis.IDENTITY, Vector3(5, 0, 18)))
 	rig.global_position = Vector3(5, tuning.camera_height, 18)
+	rig._last_follow_point = rig.global_position  # it was there last frame too
 	rig._process(0.001)
 	assert_lt(camera.position.z, 2.3, "pulled in within one frame")
 	var pulled: float = camera.position.z
@@ -294,13 +296,14 @@ func test_the_start_gives_the_camera_its_full_distance_with_room_to_zoom_out() -
 
 func test_after_f5_the_camera_has_its_full_distance_and_can_zoom_out_to_the_maximum() -> void:
 	await stand(OPEN_FLOOR)
+	rig.zoom(1.5)
 	var event: InputEventAction = InputEventAction.new()
 	event.action = &"reset_arena"
 	event.pressed = true
 	get_viewport().push_input(event)
 	await ticks(2)
 	await _wait_frames(10)
-	assert_almost_eq(_camera_distance(), tuning.camera_distance, 0.01, "full distance after F5")
+	assert_almost_eq(_camera_distance(), tuning.camera_distance + 1.5, 0.01, "the zoom is kept, with nothing in the way")
 	rig.zoom(tuning.camera_distance_max)
 	await _wait_frames(120)
 	assert_almost_eq(_camera_distance(), tuning.camera_distance_max, 0.01, "8 m from the start point")

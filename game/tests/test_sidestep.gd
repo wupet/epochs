@@ -203,12 +203,6 @@ func test_there_is_no_invulnerable_state_or_flag() -> void:
 		assert_false(n.contains("invul") or n.contains("invinc") or n.contains("immune"), "property " + n)
 
 
-func test_the_speed_modifier_does_not_change_the_sidestep() -> void:
-	# Sidestep has no modifier input at all: distance and time come only from the tuning.
-	for m: Dictionary in Sidestep.new(_tuning).get_method_list():
-		assert_false((m["name"] as String).to_lower().contains("modifier"))
-
-
 # --- live tuning ---
 
 func test_live_edits_apply_from_the_next_sidestep() -> void:
@@ -429,3 +423,30 @@ func test_lean_vector_is_zero_before_a_step_and_points_along_the_step() -> void:
 	_advance_total(s, 0.1, 60)
 	assert_almost_eq(s.lean_vector(), Vector3(0, 0, 1), Vector3(0.0001, 0.0001, 0.0001))
 	assert_eq(s.lean_vector().y, 0.0, "horizontal")
+
+
+# --- slows, boosts and the recovery ---
+
+func test_a_slow_shortens_the_step_but_not_its_time_and_a_boost_changes_nothing() -> void:
+	# modifier: metres. The distance is 2 m x min(modifier, 1).
+	var cases: Dictionary[float, float] = {0.0: 0.0, 0.25: 0.5, 0.5: 1.0, 1.0: 2.0, 1.5: 2.0}
+	for modifier: float in cases:
+		var s: Sidestep = _new()
+		assert_true(s.try_start(RIGHT, FORWARD, modifier))
+		var moved: Vector3 = _advance_total(s, 0.24, 60)
+		assert_true(s.is_stepping(), "still stepping at 0.24 s, %sx" % modifier)
+		moved += _advance_total(s, 0.02, 60)
+		assert_false(s.is_stepping(), "over at 0.26 s, %sx" % modifier)
+		assert_almost_eq(moved.x, cases[modifier], 0.0001, "%sx" % modifier)
+
+
+func test_the_player_is_slowed_only_during_the_recovery() -> void:
+	_tuning.sidestep_recovery_speed = 0.4
+	var s: Sidestep = _new()
+	assert_eq(s.walk_share(), 1.0, "ready")
+	s.try_start(RIGHT, FORWARD)
+	assert_eq(s.walk_share(), 1.0, "stepping: the step has its own speed")
+	_advance_total(s, 0.3, 60)
+	assert_eq(s.walk_share(), 0.4, "recovering")
+	_advance_total(s, 0.5, 60)
+	assert_eq(s.walk_share(), 1.0, "ready again")

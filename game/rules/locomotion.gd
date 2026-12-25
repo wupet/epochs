@@ -25,6 +25,14 @@ const RUN_STRIDE: float = RUN_CLIP_SPEED * RUN_CLIP_LENGTH
 ## walk's start_offset of 0.2 in locomotion_tree.tres, which lines its footfalls up with the run's.
 const MIXED_STRIDES: Array[float] = [WALK_STRIDE, 1.83, 2.39, 2.95, 3.54, 4.02, 4.42, 4.76, 5.07, 5.43, RUN_STRIDE]
 
+## Where in the cycle (0 to 1) the run has the left foot down in front and the right foot coming
+## through. That is how the idle stands, so a start from there needs no shuffle.
+const START_PHASE: float = 0.065
+## The parts of the run's cycle with a foot on the ground: the left foot from GROUND_FROM to
+## GROUND_TO, and the right foot half a cycle later. In the rest, 70% of it, both are in the air.
+const GROUND_FROM: float = 0.03
+const GROUND_TO: float = 0.18
+
 
 ## How much of the pose is moving rather than idle, 0 to 1. Full at the walk clip's own speed.
 static func move_weight(speed: float, blend_speed: float) -> float:
@@ -38,14 +46,27 @@ static func run_weight(speed: float, blend_speed: float) -> float:
 
 
 ## How many cycles per second to play the blended clips at, so the planted feet move back exactly
-## as fast as the ground goes by.
-static func cycles_per_second(speed: float, blend_speed: float) -> float:
-	var stride: float = stride_at(run_weight(speed, blend_speed))
+## as fast as the ground goes by. `run` is the run weight the pose has now.
+static func cycles_per_second(speed: float, blend_speed: float, run: float) -> float:
+	var stride: float = stride_at(run)
 	# Below full walking speed the walk is mixed with the idle, which shortens the step.
 	stride *= move_weight(speed, blend_speed)
 	if stride < MovementRules.EPSILON:
 		return 0.0
 	return speed / stride
+
+
+## How much faster to play the cycle at `phase` (0 to 1), when `run` of the moving pose is the run.
+## 1 while a foot is on the ground, `speedup` in the middle of the run's time in the air.
+static func air_rate(phase: float, run: float, speedup: float) -> float:
+	var step: float = fposmod(phase - GROUND_FROM, 0.5)
+	var ground: float = GROUND_TO - GROUND_FROM
+	if step <= ground:
+		return 1.0
+	# Ease in and out over a tenth of the time in the air, so the pose doesn't jerk.
+	var air: float = (step - ground) / (0.5 - ground)
+	var eased: float = smoothstep(0.0, 0.1, air) * smoothstep(1.0, 0.9, air)
+	return lerpf(1.0, maxf(speedup, 1.0), eased * clampf(run, 0.0, 1.0))
 
 
 ## Metres of ground one cycle covers when the walk and run are mixed by `run` (0 to 1).

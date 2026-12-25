@@ -1,15 +1,15 @@
 class_name Sidestep
 extends RefCounted
 ## The sidestep as a small state machine: READY, then STEPPING, then RECOVERING, then READY.
-## No nodes. There is no invulnerability anywhere in it, and no stamina. It does not use the
-## speed modifier: distance and timing come only from the tuning.
+## No nodes. There is no invulnerability anywhere in it, and no stamina. A slow (a speed
+## modifier below 1) shortens the distance; a boost doesn't change it. The timing never changes.
 ##
 ## How a caller uses it each physics tick:
 ##   var step_velocity: Vector3 = sidestep.advance(delta)
-##   if step_velocity != Vector3.ZERO:  # a step is running (or ended during this tick)
+##   if sidestep.step_share > 0.0:  # a step is running (or ended during this tick)
 ##       use step_velocity as the horizontal velocity for the whole tick
 ##   else:
-##       walk as normal  (this includes the RECOVERING state: only another sidestep is blocked)
+##       walk at walk_share() of the running speed
 ## The returned velocity is the average over the tick, so the distance covered (velocity x delta)
 ## is exact even when the tick straddles the end of the step.
 
@@ -48,7 +48,7 @@ func is_stepping() -> bool:
 ## Starts a sidestep in `direction` (horizontal part used, normalised). A zero direction means
 ## step backwards from `facing`. Returns false, and changes nothing, if a step or its recovery
 ## is still running, or if there is neither a direction nor a facing to use.
-func try_start(direction: Vector3, facing: Vector3) -> bool:
+func try_start(direction: Vector3, facing: Vector3, modifier: float = 1.0) -> bool:
 	if state != State.READY:
 		return false
 	var dir: Vector3 = Vector3(direction.x, 0.0, direction.z)
@@ -58,7 +58,7 @@ func try_start(direction: Vector3, facing: Vector3) -> bool:
 		return false
 	_start_lean = lean_vector()  # taken before the new direction is set, so the lean carries on from here
 	step_direction = dir.normalized()
-	_distance = _tuning.sidestep_distance
+	_distance = _tuning.sidestep_distance * clampf(modifier, 0.0, 1.0)
 	_duration = maxf(_tuning.sidestep_duration, 0.001)
 	_recovery = _tuning.sidestep_recovery
 	_lean_in = _tuning.sidestep_lean_in_time
@@ -95,6 +95,11 @@ func advance(delta: float) -> Vector3:
 		_since_end += delta
 	_finish_recovery_if_due()
 	return Vector3.ZERO
+
+
+## The share of running speed the player may move at now: less than 1 while recovering.
+func walk_share() -> float:
+	return _tuning.sidestep_recovery_speed if state == State.RECOVERING else 1.0
 
 
 ## How much the character should lean, from 0 (upright) to 1 (full lean, sidestep_lean_deg): the

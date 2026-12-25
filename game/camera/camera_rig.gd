@@ -30,6 +30,7 @@ var _zoom_offset: float = 0.0  # what the wheel has added to the tuned distance
 var _seen_distance: float = 0.0  # the tuned distance last frame, to notice a tuning change
 var _distance: float = 0.0     # gliding toward wanted_distance()
 var _pulled_in: float = 0.0    # how much of _distance walls are taking away
+var _last_follow_point: Vector3 = Vector3.ZERO  # where the followed point was last frame
 
 
 func _ready() -> void:
@@ -60,13 +61,13 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	look(yaw, pitch_deg)  # the pitch limits may have been tuned
-	# Tuning the default distance (the F1 panel) starts from that distance: the wheel's offset goes.
-	if _tuning.camera_distance != _seen_distance:
-		_seen_distance = _tuning.camera_distance
-		_zoom_offset = 0.0
+	_notice_tuned_distance()
 	_distance = CameraMath.smooth_float(_distance, wanted_distance(), _tuning.camera_zoom_speed, delta)
 	_pulled_in = CameraMath.smooth_float(_pulled_in, 0.0, _tuning.camera_return_speed, delta)
-	_place(CameraMath.smooth_vector3(global_position, _follow_point(), _tuning.camera_follow_speed, delta))
+	var from: Vector3 = _last_follow_point
+	_last_follow_point = _follow_point()
+	_place(CameraMath.follow_vector3(global_position, from, _last_follow_point,
+			_tuning.camera_follow_speed, _tuning.camera_height_follow_speed, delta))
 
 
 ## Points the camera. The one place the yaw and pitch are set.
@@ -88,11 +89,10 @@ func wanted_distance() -> float:
 	return _clamp_distance(_tuning.camera_distance + _zoom_offset)
 
 
-## Behind the player, at the default pitch and distance, with no easing. If the player has just been
-## moved, call it inside the same physics tick.
+## Behind the player at the default pitch, with no easing. The wheel's zoom stays. If the player has
+## just been moved, call it inside the same physics tick.
 func reset_behind_target() -> void:
-	_zoom_offset = 0.0
-	_seen_distance = _tuning.camera_distance
+	_notice_tuned_distance()
 	look(target.facing_yaw, _tuning.camera_start_pitch_deg)
 	snap()
 
@@ -101,7 +101,15 @@ func reset_behind_target() -> void:
 func snap() -> void:
 	_distance = wanted_distance()
 	_pulled_in = 0.0
-	_place(_follow_point())
+	_last_follow_point = _follow_point()
+	_place(_last_follow_point)
+
+
+## Tuning the default distance (the F1 panel) starts from that distance: the wheel's offset goes.
+func _notice_tuned_distance() -> void:
+	if _tuning.camera_distance != _seen_distance:
+		_seen_distance = _tuning.camera_distance
+		_zoom_offset = 0.0
 
 
 func _follow_point() -> Vector3:

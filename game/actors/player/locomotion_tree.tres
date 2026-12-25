@@ -26,6 +26,8 @@ stretch_time_scale = true
 start_offset = 0.2
 loop_mode = 1
 
+[sub_resource type="AnimationNodeTimeSeek" id="AnimationNodeTimeSeek_phase"]
+
 [resource]
 nodes/output/position = Vector2(450, 50)
 nodes/idle/node = SubResource("AnimationNodeAnimation_ieb7g")
@@ -36,8 +38,10 @@ nodes/run/node = SubResource("AnimationNodeAnimation_xxxep")
 nodes/run/position = Vector2(-400, 300)
 nodes/gait/node = SubResource("AnimationNodeBlend2_rok5g")
 nodes/gait/position = Vector2(-150, 200)
+nodes/phase/node = SubResource("AnimationNodeTimeSeek_phase")
+nodes/phase/position = Vector2(-50, 350)
 nodes/cadence/node = SubResource("AnimationNodeTimeScale_lra35")
 nodes/cadence/position = Vector2(50, 200)
 nodes/move/node = SubResource("AnimationNodeBlend2_tlp2b")
 nodes/move/position = Vector2(250, 50)
-node_connections = [&"output", 0, &"move", &"gait", 0, &"walk", &"gait", 1, &"run", &"cadence", 0, &"gait", &"move", 0, &"idle", &"move", 1, &"cadence"]
+node_connections = [&"output", 0, &"move", &"gait", 0, &"walk", &"gait", 1, &"run", &"cadence", 0, &"phase", &"phase", 0, &"gait", &"move", 0, &"idle", &"move", 1, &"cadence"]

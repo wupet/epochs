@@ -16,30 +16,57 @@ static var _shared: FeelTuning = null
 ## the speed modifier (MovementRules.effective_speed), never this alone.
 @export_range(1.0, 12.0, 0.1, "suffix:m/s") var move_speed: float = 5.5
 ## How fast the player speeds up, in m/s per second, at modifier 1.0. Scaled by the modifier, so
-## reaching full speed takes the same time at any modifier. About 0.3 s to full speed at 5.5 m/s.
-@export_range(2.0, 100.0, 0.5, "suffix:m/s²") var acceleration: float = 18.0
+## reaching full speed takes the same time at any modifier. About 0.1 s to full speed at 5.5 m/s.
+@export_range(2.0, 200.0, 0.5, "suffix:m/s²") var acceleration: float = 55.0
 ## How fast the player slows down when there is no input (or the top speed drops), at modifier
-## 1.0. Slightly faster than acceleration, so stopping feels crisp.
-@export_range(2.0, 100.0, 0.5, "suffix:m/s²") var deceleration: float = 24.0
+## 1.0. Faster than acceleration, so stopping feels crisp: about 0.08 s from 5.5 m/s.
+@export_range(2.0, 200.0, 0.5, "suffix:m/s²") var deceleration: float = 70.0
+## How fast the player changes direction, in m/s per second, at modifier 1.0. It takes over from
+## the acceleration the more the held direction differs from the way the player is moving: not at
+## all for a slight turn, fully for a turn right round. At 140, turning right round takes about 0.08 s.
+@export_range(2.0, 400.0, 1.0, "suffix:m/s²") var turn_acceleration: float = 140.0
 ## How fast the character turns to face its movement, in degrees per second.
-@export_range(90.0, 2000.0, 10.0, "suffix:°/s") var turn_speed_deg: float = 720.0
+@export_range(90.0, 3600.0, 10.0, "suffix:°/s") var turn_speed_deg: float = 1800.0
 ## The ground speed (m/s) at which the walk animation has fully become the run animation.
 @export_range(0.5, 8.0, 0.1, "suffix:m/s") var walk_run_blend_speed: float = 5.0
 ## Seconds for the pose to change fully between standing and moving, so a sudden stop or a sidestep
-## doesn't snap the character from one pose to another.
-@export_range(0.0, 0.5, 0.01, "suffix:s") var anim_blend_time: float = 0.1
+## doesn't snap the character from one pose to another. Longer than the start (about 0.1 s) and the
+## pose trails behind the movement.
+@export_range(0.0, 0.5, 0.01, "suffix:s") var anim_blend_time: float = 0.06
+## How much faster the run plays while both feet are off the ground. The clip hangs in the air for
+## most of each stride. Higher means quicker, shorter strides; the feet on the ground always match
+## the ground speed. 1 is the clip as it was made.
+@export_range(1.0, 3.0, 0.05) var run_air_speedup: float = 1.8
+
+@export_group("Feet")
+## How long a foot takes to step back into place after it has been left behind, in seconds.
+@export_range(0.02, 0.5, 0.01, "suffix:s") var foot_step_time: float = 0.12
+## How high the foot lifts in that step, in metres.
+@export_range(0.0, 0.3, 0.01, "suffix:m") var foot_step_height: float = 0.06
+## How far a foot on the ground may be left behind (or ahead) before it has to step, in metres.
+@export_range(0.05, 0.6, 0.01, "suffix:m") var foot_reach: float = 0.35
+## How far the hips may come down to keep a foot that is left behind on the ground, in metres. Past
+## that, the foot steps. It gives a small knee-bend on a hard stop.
+@export_range(0.0, 0.2, 0.01, "suffix:m") var foot_hip_drop: float = 0.04
+## After stopping, a foot further than this from its standing place steps back to it, in metres.
+@export_range(0.0, 0.5, 0.01, "suffix:m") var foot_settle_distance: float = 0.05
 
 @export_group("Falling")
 ## How fast a fall speeds up, in m/s per second. 9.8 is real gravity; higher feels heavier.
 @export_range(1.0, 60.0, 0.1, "suffix:m/s²") var gravity: float = 9.8
 
 @export_group("Sidestep")
-## How far a sidestep travels, in metres.
+## How far a sidestep travels, in metres. A slow shortens it in proportion; a speed boost does not
+## lengthen it. The time it takes stays the same.
 @export_range(0.5, 6.0, 0.1, "suffix:m") var sidestep_distance: float = 2.2
 ## How long the step itself lasts, in seconds. It moves at a constant speed of distance / duration.
 @export_range(0.05, 1.0, 0.01, "suffix:s") var sidestep_duration: float = 0.22
-## How long after the step ends before another sidestep is allowed, in seconds. The player can walk meanwhile.
-@export_range(0.0, 2.0, 0.01, "suffix:s") var sidestep_recovery: float = 0.35
+## How long after the step ends before another sidestep is allowed, in seconds. The player moves
+## slower meanwhile (the next value).
+@export_range(0.0, 2.0, 0.01, "suffix:s") var sidestep_recovery: float = 0.45
+## How fast the player can move during the recovery, as a share of running speed. It is what keeps
+## one sidestep after another from being faster than running. 1 is no slowdown.
+@export_range(0.0, 1.0, 0.01) var sidestep_recovery_speed: float = 0.45
 ## How far the character leans into the step direction at full lean, in degrees.
 @export_range(0.0, 45.0, 0.5, "suffix:°") var sidestep_lean_deg: float = 16.0
 ## Seconds from the start of the step to full lean.
@@ -59,9 +86,11 @@ static var _shared: FeelTuning = null
 ## Highest camera pitch, in degrees. Positive looks UP at the player from below, so 35 is the
 ## camera low down, looking up.
 @export_range(0.0, 89.0, 1.0, "suffix:°") var pitch_max_deg: float = 35.0
-## How quickly the camera pivot catches up with the player, per second. Higher is tighter.
-## (The camera closes 1 - e^-speed of the gap each second, whatever the frame rate.)
-@export_range(1.0, 40.0, 0.5, "suffix:/s") var camera_follow_speed: float = 25.0
+## How tightly the camera follows the player sideways, forwards and back, per second. Higher is
+## tighter. It trails by the player's speed divided by this, at any frame rate: 9 cm at 5.5 m/s.
+@export_range(1.0, 120.0, 0.5, "suffix:/s") var camera_follow_speed: float = 60.0
+## The same for height. Lower than the sideways follow, so bumps don't shake the view.
+@export_range(1.0, 120.0, 0.5, "suffix:/s") var camera_height_follow_speed: float = 15.0
 ## Height of the point the camera orbits, in metres above the player's feet. About shoulder height.
 @export_range(0.5, 2.5, 0.05, "suffix:m") var camera_height: float = 1.5
 ## The camera's vertical field of view, in degrees.

@@ -46,8 +46,9 @@ static func camera_relative_direction(input: Vector2, camera_yaw: float) -> Vect
 ##     runner's normal stop. The only cost is a step in the rate where the speed falls back to
 ##     the modifier's top speed.
 ##   - Slowing down (no input, or a target below the current speed) uses the deceleration;
-##     everything else uses the acceleration.
-static func next_velocity(current: Vector3, direction: Vector3, tuning: FeelTuning, modifier: float, delta: float) -> Vector3:
+##     everything else uses the acceleration. `turning` (0 to 1, from turn_share) blends either
+##     one into the turn acceleration.
+static func next_velocity(current: Vector3, direction: Vector3, tuning: FeelTuning, modifier: float, delta: float, turning: float = 0.0) -> Vector3:
 	var flat: Vector3 = Vector3(current.x, 0.0, current.z)
 	var m: float = maxf(modifier, 0.0)
 	var top_speed: float = effective_speed(tuning.move_speed, m)
@@ -55,10 +56,37 @@ static func next_velocity(current: Vector3, direction: Vector3, tuning: FeelTuni
 	var speed: float = flat.length()
 	var slowing: bool = target.length() < speed - EPSILON
 	var rate: float = tuning.deceleration if slowing else tuning.acceleration
+	rate = lerpf(rate, tuning.turn_acceleration, clampf(turning, 0.0, 1.0))
 	var scale: float = m
 	if speed > top_speed + EPSILON:
 		scale = maxf(m, maxf(1.0, speed / maxf(tuning.move_speed, EPSILON)))
 	return flat.move_toward(target, rate * scale * delta)
+
+
+## How much of a turn the player is making, 0 to 1: 0 when `direction` is the way it moves, 0.5 for
+## a right angle, 1 for right round. A turn right round passes through a standstill, where there is
+## no angle left to see, so the caller hands back the last result as `previous` and the share holds
+## until the velocity gets to `direction` at `top_speed`, or nothing is held.
+static func turn_share(current: Vector3, direction: Vector3, top_speed: float, previous: float) -> float:
+	var held: Vector3 = Vector3(direction.x, 0.0, direction.z)
+	var flat: Vector3 = Vector3(current.x, 0.0, current.z)
+	if held.length() < EPSILON or flat.is_equal_approx(held * top_speed):
+		return 0.0
+	if flat.length() < EPSILON:
+		return previous
+	return maxf(previous, (1.0 - flat.normalized().dot(held.normalized())) * 0.5)
+
+
+## The horizontal velocity to give a body on a floor with this normal so that it covers `flat` over
+## the ground, seen from above, whichever way the slope runs. The body keeps its speed along the
+## slope (Godot's floor_constant_speed), which by itself would make it slower over the ground.
+static func slope_velocity(flat: Vector3, floor_normal: Vector3) -> Vector3:
+	if floor_normal.y < EPSILON or flat.length() < EPSILON:
+		return flat
+	var along: Vector3 = Vector3(flat.x, -(flat.x * floor_normal.x + flat.z * floor_normal.z) / floor_normal.y, flat.z)
+	# The horizontal direction that Godot flattens onto the slope as `along`.
+	var push: Vector3 = along - floor_normal * (along.y / floor_normal.y)
+	return Vector3(push.x, 0.0, push.z).normalized() * along.length()
 
 
 ## Turns `current_yaw` toward the facing for `direction` at up to `turn_speed_deg` degrees per

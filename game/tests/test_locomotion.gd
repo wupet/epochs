@@ -41,7 +41,7 @@ func test_weights_never_step_as_speed_rises() -> void:
 func test_playback_rate_makes_the_feet_cover_the_ground_speed() -> void:
 	for blend: float in BLEND_SPEEDS:
 		for speed: float in [0.2, 0.8, 1.5, 2.75, 5.5, 8.25, 10.0]:
-			var cps: float = Locomotion.cycles_per_second(speed, blend)
+			var cps: float = Locomotion.cycles_per_second(speed, blend, Locomotion.run_weight(speed, blend))
 			assert_almost_eq(_foot_speed(speed, blend, cps), speed, 0.001, "%s m/s, blend %s" % [speed, blend])
 
 
@@ -56,7 +56,7 @@ func test_the_measured_strides_start_at_the_walk_and_end_at_the_run() -> void:
 
 
 func test_standing_still_has_a_finite_playback_rate() -> void:
-	assert_true(is_finite(Locomotion.cycles_per_second(0.0, 2.5)))
+	assert_true(is_finite(Locomotion.cycles_per_second(0.0, 2.5, 0.0)))
 
 
 func test_run_rate_covers_the_ground_with_the_run_clip_alone() -> void:
@@ -126,3 +126,19 @@ func test_exit_velocity_carries_on_only_the_way_that_is_held() -> void:
 	assert_almost_eq(Locomotion.step_exit_velocity(step, Vector3.BACK, 5.5).length(), 0.0, 0.0001)
 	var diagonal: Vector3 = Vector3(1, 0, 1).normalized()
 	assert_almost_eq(Locomotion.step_exit_velocity(step, diagonal, 5.5).length(), 5.5 * sqrt(0.5), 0.0001)
+
+
+func test_only_the_time_in_the_air_is_sped_up() -> void:
+	# A foot is down from 0.03 to 0.18 and from 0.53 to 0.68 of the cycle.
+	for phase: float in [0.03, 0.1, 0.18, 0.53, 0.6, 0.68]:
+		assert_almost_eq(Locomotion.air_rate(phase, 1.0, 1.8), 1.0, 0.0001, "foot down at %s" % phase)
+	for phase: float in [0.35, 0.85]:
+		assert_almost_eq(Locomotion.air_rate(phase, 1.0, 1.8), 1.8, 0.0001, "in the air at %s" % phase)
+		assert_almost_eq(Locomotion.air_rate(phase, 0.5, 1.8), 1.4, 0.0001, "half as much for half a run")
+		assert_eq(Locomotion.air_rate(phase, 0.0, 1.8), 1.0, "a walk has no time in the air")
+		assert_eq(Locomotion.air_rate(phase, 1.0, 1.0), 1.0, "1 turns it off")
+	var last: float = Locomotion.air_rate(0.0, 1.0, 1.8)
+	for i: int in range(1, 1001):
+		var now: float = Locomotion.air_rate(i * 0.001, 1.0, 1.8)
+		assert_lt(absf(now - last), 0.05, "no step at %s" % (i * 0.001))
+		last = now

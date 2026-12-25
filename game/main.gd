@@ -29,7 +29,7 @@ func _physics_process(_delta: float) -> void:
 		reset_arena()
 
 
-## The player back at the start and the camera behind it. The speed modifier stays as it is.
+## The player back at the start and the camera behind it. The speed modifier and the zoom stay as they are.
 func reset_arena() -> void:
 	_player.reset_to(_start.global_transform)
 	_camera_rig.reset_behind_target()

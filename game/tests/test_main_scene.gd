@@ -40,7 +40,7 @@ func test_the_player_starts_at_the_marker() -> void:
 	assert_true(camera.current)
 
 
-func test_f5_puts_everything_back_but_the_speed_modifier() -> void:
+func test_f5_puts_everything_back_but_the_speed_modifier_and_the_zoom() -> void:
 	var start: Marker3D = main.get_node("Arena/PlayerStart") as Marker3D
 	await stand(OPEN_FLOOR, 130.0)
 	player.speed_modifier = 1.3
@@ -60,7 +60,8 @@ func test_f5_puts_everything_back_but_the_speed_modifier() -> void:
 	assert_almost_eq(player.facing_direction(), -start.global_basis.z, Vector3.ONE * 0.0001)
 	assert_almost_eq(-rig.global_basis.z, -start.global_basis.z, Vector3.ONE * 0.0001, "camera behind the player")
 	assert_almost_eq(rig.pitch_deg, tuning.camera_start_pitch_deg, 0.001)
-	assert_almost_eq(rig.wanted_distance(), tuning.camera_distance, 0.001)
+	assert_almost_eq(rig.wanted_distance(), tuning.camera_distance + 2.0, 0.001, "the zoom stays")
+	assert_almost_eq(camera.position.z, tuning.camera_distance + 2.0, 0.01, "and the camera is there at once")
 	assert_eq(player.speed_modifier, 1.3, "the modifier is a test control: F5 leaves it")
 	await ticks(5)
 	assert_almost_eq(player.global_position, start.global_position, Vector3.ONE * 0.02, "and it stays there")
@@ -109,3 +110,12 @@ func test_escape_releases_the_mouse_and_a_click_only_takes_it_back() -> void:
 	assert_eq(spy.clicks, 0, "the click that takes the mouse back does nothing else")
 	_click()
 	assert_eq(spy.clicks, 1, "the next click is an ordinary one")
+
+
+func test_f5_right_after_tuning_the_distance_goes_to_the_new_distance() -> void:
+	rig.zoom(2.0)
+	tuning.camera_distance = 3.5  # tuning the distance drops the wheel's zoom
+	await get_tree().physics_frame
+	main.reset_arena()
+	assert_almost_eq(rig.wanted_distance(), 3.5, 0.001)
+	assert_almost_eq(camera.position.z, 3.5, 0.01, "at once, not by gliding there")

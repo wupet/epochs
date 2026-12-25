@@ -51,16 +51,18 @@ func test_sidestep_with_nothing_held_goes_backwards_and_stops() -> void:
 	assert_almost_eq(player.ground_speed(), 0.0, 0.001, "no velocity carried out of the step")
 
 
-func test_sidestep_ignores_the_speed_modifier() -> void:
-	await stand(OPEN_FLOOR)
-	player.speed_modifier = 0.5
-	await ticks(2)
-	player.request_sidestep()
-	await ticks(20)
-	assert_almost_eq(flat_distance(player.global_position, OPEN_FLOOR), 2.0, 0.02)
+func test_a_slow_shortens_the_sidestep_and_a_boost_does_not_lengthen_it() -> void:
+	var cases: Dictionary[float, float] = {0.0: 0.0, 0.5: 1.0, 1.5: 2.0}  # modifier: metres
+	for modifier: float in cases:
+		await stand(OPEN_FLOOR)
+		player.speed_modifier = modifier
+		await ticks(2)
+		player.request_sidestep()
+		await ticks(20)
+		assert_almost_eq(flat_distance(player.global_position, OPEN_FLOOR), cases[modifier], 0.02, "%sx" % modifier)
 
 
-func test_sidestep_held_the_same_way_runs_straight_on_at_walking_speed() -> void:
+func test_sidestep_held_the_same_way_runs_straight_on_slower_until_the_recovery_ends() -> void:
 	await stand(OPEN_FLOOR)
 	await ticks(2)
 	hold(&"move_forward")
@@ -68,9 +70,57 @@ func test_sidestep_held_the_same_way_runs_straight_on_at_walking_speed() -> void
 	await ticks(2)
 	while player.is_sidestepping():
 		await get_tree().physics_frame
-	for i: int in range(10):
+	for i: int in range(16):  # the recovery is 18 ticks long and starts within a tick
 		await get_tree().physics_frame
-		assert_almost_eq(player.ground_speed(), 5.0, 0.02, "tick %d after the step" % i)
+		assert_almost_eq(player.ground_speed(), 5.0 * 0.4, 0.02, "tick %d after the step" % i)
+	await ticks(20)
+	assert_almost_eq(player.ground_speed(), 5.0, 0.02, "full speed after the recovery")
+
+
+func test_the_recovery_slows_the_player_in_the_air_too() -> void:
+	await stand(Vector3(17.0, 2.0, -10.0), -90.0)  # 1 m from the ledge's edge
+	await ticks(2)
+	hold(&"move_forward")
+	player.request_sidestep()
+	await ticks(18)
+	assert_false(player.is_on_floor(), "off the ledge")
+	assert_almost_eq(player.ground_speed(), 5.0 * 0.4, 0.02)
+
+
+## The average speed of sidestepping again the instant it is allowed, holding the same way.
+func _chain_average(modifier: float) -> float:
+	await stand(Vector3(-9.0, 0.0, 19.0))
+	player.speed_modifier = modifier
+	hold(&"move_forward")
+	await ticks(2)
+	var starts: int = 0
+	var was: bool = false
+	var from: Vector3 = Vector3.ZERO
+	var count: int = 0
+	for i: int in range(600):
+		player.request_sidestep()
+		var before: Vector3 = player.global_position
+		await ticks(1)
+		var now: bool = player.is_sidestepping()
+		if now and not was:
+			starts += 1
+			if starts == 1:
+				from = before
+				count = 0
+			elif starts == 7:
+				release_all()
+				return flat_distance(before, from) * 60.0 / count
+		was = now
+		count += 1
+	return -1.0
+
+
+func test_chained_sidesteps_average_a_little_under_running_speed() -> void:
+	tuning.copy_values_from(FeelTuning.new())
+	for modifier: float in [0.5, 1.0]:
+		var share: float = await _chain_average(modifier) / (tuning.move_speed * modifier)
+		assert_between(share, 0.86, 0.94, "about 90%% of running at %sx" % modifier)
+	assert_between(await _chain_average(1.5) / (tuning.move_speed * 1.5), 0.6, 0.99, "never faster at 1.5x")
 
 
 func test_running_on_out_of_a_step_never_has_a_short_tick() -> void:
@@ -83,7 +133,7 @@ func test_running_on_out_of_a_step_never_has_a_short_tick() -> void:
 			await ticks(25)
 			player.request_sidestep()
 			await ticks(1)
-			var walking: float = 5.0 * modifier / 60.0
+			var walking: float = 5.0 * 0.4 * modifier / 60.0  # the recovery's speed
 			var last: Vector3 = player.global_position
 			var shortest: float = INF
 			for i: int in range(20):
@@ -192,9 +242,149 @@ func test_the_character_has_the_three_clips_and_every_track_resolves() -> void:
 	assert_almost_eq(animations.get_animation(Locomotion.RUN_CLIP).length, Locomotion.RUN_CLIP_LENGTH, 0.001)
 
 
-## The planted foot must stay still on the ground: relative to the body it moves back at the
-## ground speed.
-func test_the_feet_do_not_slide_at_any_modifier_or_blend() -> void:
+func test_turning_right_round_is_nearly_instant_at_every_modifier() -> void:
+	tuning.copy_values_from(FeelTuning.new())
+	for modifier: float in [0.5, 1.0, 1.5]:
+		await stand(Vector3(-6.0, 0.0, 14.0))
+		player.speed_modifier = modifier
+		hold(&"move_forward")
+		await ticks(30)
+		release_all()
+		hold(&"move_back")
+		await ticks(8)  # 7 ticks of movement, 0.117 s
+		assert_almost_eq(player.velocity.z, 5.5 * modifier, 0.02, "full speed the other way at %sx" % modifier)
+		assert_almost_eq(player.facing_direction(), Vector3.BACK, Vector3.ONE * 0.001, "and facing that way")
+		release_all()
+
+
+func test_ground_speed_on_the_ramp_is_the_running_speed_every_way() -> void:
+	# Where to start and which way to face: up, down, across, and slantwise.
+	var runs: Dictionary[String, Vector4] = {
+		"up": Vector4(5.2, 0.27, -10.0, -90.0), "down": Vector4(9.6, 1.87, -10.0, 90.0),
+		"across": Vector4(7.0, 0.93, -8.6, 0.0), "slantwise up": Vector4(5.5, 0.38, -8.8, -45.0),
+		"slantwise down": Vector4(8.8, 1.58, -8.8, 45.0),
+	}
+	for modifier: float in [0.5, 1.0, 1.5]:
+		for run: String in runs:
+			var at: Vector4 = runs[run]
+			await stand(Vector3(at.x, at.y, at.z), at.w)
+			player.speed_modifier = modifier
+			await ticks(5)
+			hold(&"move_forward")
+			await ticks(14)
+			var checked: int = 0
+			while player.get_floor_normal().y < 0.99 and player.is_on_floor() and checked < 5:
+				assert_almost_eq(player.ground_speed(), 5.0 * modifier, 0.005 * 5.0 * modifier, "%s at %sx" % [run, modifier])
+				checked += 1
+				await ticks(1)
+			assert_gt(checked, 2, "%s at %sx was on the ramp" % [run, modifier])
+			release_all()
+
+
+func test_no_hop_and_no_change_of_speed_at_the_ends_of_the_ramp() -> void:
+	tuning.copy_values_from(FeelTuning.new())
+	for modifier: float in [0.5, 1.0, 1.5]:
+		for down: bool in [false, true]:
+			await stand(Vector3(13.0, 2.0, -10.0) if down else Vector3(2.0, 0.0, -10.0), 90.0 if down else -90.0)
+			player.speed_modifier = modifier
+			await ticks(2)
+			hold(&"move_forward")
+			await ticks(10)
+			var highest: float = 0.0
+			var slowest: float = INF
+			var fastest: float = 0.0
+			for i: int in range(300):
+				await ticks(1)
+				if (player.global_position.x < 2.5) if down else (player.global_position.x > 12.5):
+					break
+				assert_true(player.is_on_floor(), "on the floor at x %s" % player.global_position.x)
+				var ramp: float = clampf((player.global_position.x - 4.505) * tan(deg_to_rad(20.0)), 0.0, 2.0)
+				highest = maxf(highest, player.global_position.y - ramp)
+				slowest = minf(slowest, player.ground_speed())
+				fastest = maxf(fastest, player.ground_speed())
+			var label: String = "%s at %sx" % ["down" if down else "up", modifier]
+			assert_lt(highest, 0.05, "no hop going %s" % label)
+			assert_between(slowest, 5.5 * modifier * 0.92, 5.5 * modifier + 0.02, "slowest going %s" % label)
+			assert_lt(fastest, 5.5 * modifier * 1.07, "fastest going %s" % label)
+			release_all()
+
+
+## The sole under the ball of each foot, in the world, as drawn. It is recorded every frame from the
+## finished pose: Godot puts the skeleton back after the modifiers have run.
+class FootWatch extends RefCounted:
+	var slid: float = 0.0  # metres slid by feet that were on the floor
+	var lowest: float = INF
+	var landed: int = 0
+	var counted: int = 0  # frames that show a single tick
+	var _skeleton: Skeleton3D
+	var _last: Array[Vector3] = [Vector3.UP, Vector3.UP]
+	var _tick: int = 0
+
+	func _init(skeleton: Skeleton3D) -> void:
+		_skeleton = skeleton
+		_skeleton.skeleton_updated.connect(_look)
+
+	func start() -> void:
+		slid = 0.0
+		lowest = INF
+		landed = 0
+		counted = 0
+		_last = [Vector3.UP, Vector3.UP]
+
+	func _look() -> void:
+		# A drawn frame that spans several ticks can hide a step, so its movement isn't counted.
+		var one_tick: bool = Engine.get_physics_frames() - _tick <= 1
+		_tick = Engine.get_physics_frames()
+		counted += int(one_tick)
+		for i: int in range(2):
+			var bone: int = _skeleton.find_bone(["ball_l", "ball_r"][i])
+			var pose: Transform3D = _skeleton.get_global_transform_interpolated() * _skeleton.get_bone_global_pose(bone)
+			var rest: Transform3D = _skeleton.get_bone_global_rest(bone)
+			var sole: Vector3 = pose * (rest.affine_inverse() * (rest.origin * Vector3(1, 0, 1)))
+			lowest = minf(lowest, sole.y)
+			if sole.y < 0.02 and _last[i].y < 0.02 and one_tick:
+				slid += Vector2(sole.x - _last[i].x, sole.z - _last[i].z).length()
+			elif sole.y < 0.02 and _last[i].y >= 0.02:
+				landed += 1
+			_last[i] = sole
+
+
+func test_the_feet_stay_put_and_on_the_floor_when_starting_running_stopping_and_turning() -> void:
+	tuning.copy_values_from(FeelTuning.new())
+	# At normal speed, so that every tick is drawn.
+	Engine.physics_ticks_per_second = _normal_ticks
+	Engine.time_scale = 1.0
+	var watch: FootWatch = FootWatch.new(player.get_node(SKELETON) as Skeleton3D)
+	for modifier: float in [0.5, 1.0, 1.5]:
+		for wait: int in [40, 52]:  # turns and stops at different moments of the stride
+			await stand(Vector3(-6.0, 0.0, 14.0))
+			player.speed_modifier = modifier
+			await ticks(5)
+			var label: String = "%sx after %d ticks" % [modifier, wait]
+			watch.start()
+			hold(&"move_forward")
+			await ticks(wait)
+			assert_gt(watch.counted, 20, "enough drawn frames to judge by at %s" % label)
+			assert_lt(watch.slid, 0.02, "start and run at %s" % label)
+			assert_gt(watch.landed, 1, "the feet land at %s" % label)
+			watch.start()
+			release_all()
+			hold(&"move_back")
+			await ticks(20)
+			assert_lt(watch.slid, 0.02, "turn at %s" % label)
+			watch.start()
+			release_all()
+			await ticks(40)
+			assert_lt(watch.slid, 0.02, "stop at %s" % label)
+			assert_gt(watch.lowest, -0.015, "never in the floor at %s" % label)
+			for i: int in range(2):
+				assert_between(watch._last[i].y, -0.005, 0.02, "both feet on the floor at rest at %s" % label)
+
+
+## The clips themselves must match the ground speed, before FootPlant holds the feet: relative to
+## the body the planted foot moves back at the ground speed.
+func test_the_clips_match_the_ground_speed_at_any_modifier_or_blend() -> void:
+	(player.get_node(SKELETON + "/FootPlant") as FootPlant).active = false
 	var model_body: Node3D = player.get_node("Model/Body") as Node3D
 	var skeleton: Skeleton3D = player.get_node(SKELETON) as Skeleton3D
 	var tree: AnimationTree = player.get_node("Model/AnimationTree") as AnimationTree
@@ -210,8 +400,10 @@ func test_the_feet_do_not_slide_at_any_modifier_or_blend() -> void:
 		await ticks(30)
 		var speed: float = player.ground_speed()
 		assert_almost_eq(speed, 5.0 * modifier, 0.02)
-		# The playback rate is steady now, so step the pose by hand through one whole cycle.
-		var delta: float = 1.0 / ((tree.get(&"parameters/cadence/scale") as float) * 480.0)
+		# Step the pose by hand through one whole cycle, at the rate for a foot on the ground.
+		var rate: float = Locomotion.cycles_per_second(speed, c.y, Locomotion.run_weight(speed, c.y))
+		tree.set(&"parameters/cadence/scale", rate)
+		var delta: float = 1.0 / (rate * 480.0)
 		var speeds: Array[float] = []
 		for foot: String in ["ball_l", "ball_r"]:
 			var bone: int = skeleton.find_bone(foot)

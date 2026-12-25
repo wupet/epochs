@@ -8,6 +8,7 @@ extends Node3D
 
 var _tuning: FeelTuning = FeelTuning.load_shared()
 var _leg_twist: LegTwist = null
+var _feet: FootPlant = null
 var _meshes: Array[MeshInstance3D] = []
 var _move_weight: float = 0.0
 var _run_weight: float = 0.0
@@ -19,12 +20,17 @@ func _ready() -> void:
 	_leg_twist = LegTwist.new()
 	_leg_twist.name = "LegTwist"
 	_skeleton.add_child(_leg_twist)
+	_feet = FootPlant.new()
+	_feet.name = "FootPlant"
+	_feet.body = self
+	_skeleton.add_child(_feet)  # after the twist, so it has the last word on the feet
 	for node: Node in find_children("*", "MeshInstance3D", true, false):
 		_meshes.append(node as MeshInstance3D)
 
 
-## Follows the player for one physics tick. `ground_speed` is the speed it really moved at.
-func update_motion(ground_speed: float, facing_yaw: float, sidestep: Sidestep, delta: float) -> void:
+## Follows the player for one physics tick. `ground_speed` is the speed it really moved at, and
+## `floor_normal` the floor it stands on, or Vector3.ZERO in the air.
+func update_motion(ground_speed: float, facing_yaw: float, sidestep: Sidestep, floor_normal: Vector3, delta: float) -> void:
 	var lean: Vector3 = sidestep.lean_vector()
 	basis = Locomotion.lean_basis(lean, _tuning.sidestep_lean_deg) * Basis(Vector3.UP, facing_yaw)
 
@@ -38,11 +44,27 @@ func update_motion(ground_speed: float, facing_yaw: float, sidestep: Sidestep, d
 	var blend: float = _tuning.walk_run_blend_speed
 	var move: float = 1.0 if stepping else Locomotion.move_weight(ground_speed, blend)
 	var run: float = 1.0 if stepping else Locomotion.run_weight(ground_speed, blend)
-	var cycles: float = Locomotion.cycles_per_second(ground_speed, blend)
+	if _move_weight == 0.0 and move > 0.0 and not stepping:
+		_tree.set(&"parameters/phase/seek_request", Locomotion.START_PHASE)
+	var change: float = delta / maxf(_tuning.anim_blend_time, 0.001)
+	move = move_toward(_move_weight, move, change)
+	run = move_toward(_run_weight, run, change)
+	# The playback follows the pose as it is now, not as it will be when the blend is done.
+	var cycles: float = Locomotion.cycles_per_second(ground_speed, blend, run)
 	if stepping:
 		cycles = Locomotion.run_cycles_per_second(ground_speed) * _step_legs.y
-	var change: float = delta / maxf(_tuning.anim_blend_time, 0.001)
-	_apply_pose(move_toward(_move_weight, move, change), move_toward(_run_weight, run, change), cycles)
+	else:
+		cycles *= Locomotion.air_rate(cycle_phase(), run, _tuning.run_air_speedup)
+	_apply_pose(move, run, cycles)
+
+	_feet.grounded = floor_normal != Vector3.ZERO
+	_feet.floor_normal = floor_normal if _feet.grounded else Vector3.UP
+	_feet.still = ground_speed < MovementRules.EPSILON and not stepping
+
+
+## Where the walk and run are in their cycle, 0 to 1.
+func cycle_phase() -> float:
+	return fposmod(_tree.get(&"parameters/run/current_position") as float, 1.0)
 
 
 ## Stands still, upright, facing `facing_yaw`, with no blending from the pose before.
@@ -50,6 +72,7 @@ func reset_pose(facing_yaw: float) -> void:
 	basis = Basis(Vector3.UP, facing_yaw)
 	_leg_twist.angle = 0.0
 	_was_stepping = false
+	_feet.reset()
 	_apply_pose(0.0, 0.0, 0.0)
 
 

@@ -28,6 +28,7 @@ func before_each() -> void:
 	tuning.sidestep_distance = 2.0
 	tuning.sidestep_duration = 0.21
 	tuning.sidestep_recovery = 0.3
+	tuning.sidestep_recovery_speed = 0.4
 	Engine.physics_ticks_per_second = _normal_ticks * FAST
 	Engine.time_scale = FAST
 	main = (load("res://main.tscn") as PackedScene).instantiate() as Main

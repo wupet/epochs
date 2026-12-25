@@ -1,0 +1,114 @@
+class_name FootPlant
+extends SkeletonModifier3D
+## Puts the character's feet on the floor. After the animation each frame it lifts any foot that
+## would be below the floor, and holds a foot that is on the ground in place (FootLock), by bending
+## the leg (LegIk). If a held foot is too far away for the leg, the hips come down a little, and if
+## that isn't enough the foot steps.
+
+## How the skeleton names the two sides.
+const SIDES: Array[String] = ["l", "r"]
+## The back of the heel, in metres behind the ankle. It describes the body model.
+const HEEL_BACK: float = 0.05
+## How far the sole reaches below the body model's own floor level, in metres.
+const SOLE_DEPTH: float = 0.0095
+
+## Whether the player stands on something.
+var grounded: bool = false
+## Whether the player stands still.
+var still: bool = true
+## The floor's normal under the player.
+var floor_normal: Vector3 = Vector3.UP
+## The node whose origin is at the player's feet.
+var body: Node3D = null
+
+var _tuning: FeelTuning = FeelTuning.load_shared()
+var _locks: Array[FootLock] = []
+var _pelvis: int = -1
+var _legs: Array[Array] = []  # per side: the thigh, calf, foot and ball bones
+var _soles: Array[Array] = []  # per side: heel (from the foot bone), ball and toe (from the ball bone)
+
+
+func _ready() -> void:
+	var skeleton: Skeleton3D = get_skeleton()
+	_pelvis = skeleton.find_bone(&"pelvis")
+	for side: String in SIDES:
+		_locks.append(FootLock.new(_tuning))
+		var bones: Array[int] = []
+		for bone: String in ["thigh_", "calf_", "foot_", "ball_"]:
+			bones.append(skeleton.find_bone(bone + side))
+		_legs.append(bones)
+		# In the rest pose the body stands on the floor, so the sole is straight below the bones.
+		var depth: Vector3 = Vector3.DOWN * SOLE_DEPTH
+		var foot: Transform3D = skeleton.get_bone_global_rest(bones[2])
+		var ball: Transform3D = skeleton.get_bone_global_rest(bones[3])
+		var toe: Vector3 = skeleton.get_bone_global_rest(skeleton.find_bone("ball_leaf_" + side)).origin
+		var under: Vector3 = Vector3(1.0, 0.0, 1.0)
+		_soles.append([foot.affine_inverse() * (foot.origin * under + Vector3.FORWARD * HEEL_BACK + depth),
+				ball.affine_inverse() * (ball.origin * under + depth), ball.affine_inverse() * (toe * under + depth)])
+
+
+## Forgets where the feet were, for a player who has been moved.
+func reset() -> void:
+	for foot: FootLock in _locks:
+		foot.reset()
+
+
+func _process_modification_with_delta(delta: float) -> void:
+	var skeleton: Skeleton3D = get_skeleton()
+	var to_world: Transform3D = skeleton.get_global_transform_interpolated()
+	var floor_point: Vector3 = body.get_global_transform_interpolated().origin
+	var ankles: Array[Transform3D] = []  # where each foot bone should end up, in the skeleton's space
+	var moved: bool = false
+	var drop: float = 0.0
+	for i: int in range(SIDES.size()):
+		var bones: Array = _legs[i]
+		var foot: Transform3D = to_world * skeleton.get_bone_global_pose(bones[2] as int)
+		var ball: Transform3D = to_world * skeleton.get_bone_global_pose(bones[3] as int)
+		var ball_sole: Vector3 = ball * (_soles[i][1] as Vector3)
+		var height: float = INF
+		for point: Vector3 in [foot * (_soles[i][0] as Vector3), ball_sole, ball * (_soles[i][2] as Vector3)]:
+			height = minf(height, (point - floor_point).dot(floor_normal))
+		var may_step: bool = _locks[1 - i].state != FootLock.State.STEPPING
+		var move: Vector3 = _locks[i].update(ball_sole, height, grounded, still, may_step, delta)
+		if grounded:
+			# On a slope the held spot goes up and down with the floor.
+			move.y += maxf(-height, 0.0) / floor_normal.y
+			move.y -= (move.x * floor_normal.x + move.z * floor_normal.z) / floor_normal.y
+		moved = moved or move.length() > 0.0005
+		var ankle: Transform3D = skeleton.get_bone_global_pose(bones[2] as int)
+		ankle.origin += to_world.basis.inverse() * move
+		ankles.append(ankle)
+		var thigh: Vector3 = skeleton.get_bone_global_pose(bones[0] as int).origin
+		var knee: Vector3 = skeleton.get_bone_global_pose(bones[1] as int).origin
+		var foot_now: Vector3 = skeleton.get_bone_global_pose(bones[2] as int).origin
+		var needed: float = LegIk.drop_to_reach(thigh, ankle.origin, thigh.distance_to(knee) + knee.distance_to(foot_now))
+		if needed > _tuning.foot_hip_drop:
+			_locks[i].step(move)
+		drop = maxf(drop, minf(needed, _tuning.foot_hip_drop))
+	if not moved:
+		return
+	if drop > 0.0:
+		var hips: Transform3D = skeleton.get_bone_global_pose(_pelvis)
+		hips.origin.y -= drop
+		skeleton.set_bone_global_pose(_pelvis, hips)
+	for i: int in range(SIDES.size()):
+		_put_foot(skeleton, _legs[i], ankles[i])
+
+
+## Puts a foot at `target` (in the skeleton's space) by bending its leg.
+func _put_foot(skeleton: Skeleton3D, bones: Array, target: Transform3D) -> void:
+	var thigh: Transform3D = skeleton.get_bone_global_pose(bones[0] as int)
+	var calf: Transform3D = skeleton.get_bone_global_pose(bones[1] as int)
+	var foot: Transform3D = skeleton.get_bone_global_pose(bones[2] as int)
+	var leg: Array[Vector3] = LegIk.reach(thigh.origin, calf.origin, foot.origin, target.origin)
+	thigh.basis = _turned(calf.origin - thigh.origin, leg[0] - thigh.origin) * thigh.basis
+	calf.basis = _turned(foot.origin - calf.origin, leg[1] - leg[0]) * calf.basis
+	calf.origin = leg[0]
+	foot = Transform3D(target.basis, leg[1])
+	skeleton.set_bone_global_pose(bones[0] as int, thigh)
+	skeleton.set_bone_global_pose(bones[1] as int, calf)
+	skeleton.set_bone_global_pose(bones[2] as int, foot)
+
+
+func _turned(from: Vector3, to: Vector3) -> Basis:
+	return Basis(Quaternion(from.normalized(), to.normalized()))

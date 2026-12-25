@@ -18,7 +18,8 @@ var facing_yaw: float = 0.0
 var _tuning: FeelTuning = FeelTuning.load_shared()
 var _sidestep: Sidestep = Sidestep.new(_tuning)
 var _sidestep_requested: bool = false
-var _walk_velocity: Vector3 = Vector3.ZERO  # horizontal
+var _walk_velocity: Vector3 = Vector3.ZERO  # horizontal, over the ground
+var _turning: float = 0.0  # MovementRules.turn_share of the turn being made
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -32,27 +33,40 @@ func _physics_process(delta: float) -> void:
 
 	# A sidestep needs a foot on the ground. A press in the air is dropped, not saved up.
 	if _sidestep_requested and is_on_floor():
-		_sidestep.try_start(held, facing_direction())
+		_sidestep.try_start(held, facing_direction(), speed_modifier)
 	_sidestep_requested = false
 
 	var step_velocity: Vector3 = _sidestep.advance(delta)
+	var stepped: bool = _sidestep.step_share > 0.0
+	# Recovering from a sidestep slows the player down, on the ground and in the air.
+	var modifier: float = speed_modifier * _sidestep.walk_share()
+	var top_speed: float = MovementRules.effective_speed(_tuning.move_speed, modifier)
 	# On the tick a step ends, the rest of the tick is walking at the velocity it hands over.
-	var exit_velocity: Vector3 = Locomotion.step_exit_velocity(_sidestep.step_direction, held,
-			MovementRules.effective_speed(_tuning.move_speed, speed_modifier))
+	var exit_velocity: Vector3 = Locomotion.step_exit_velocity(_sidestep.step_direction, held, top_speed)
 	var horizontal: Vector3 = step_velocity + exit_velocity * (1.0 - _sidestep.step_share)
-	if step_velocity == Vector3.ZERO:
-		horizontal = MovementRules.next_velocity(_walk_velocity, held, _tuning, speed_modifier, delta)
+	if stepped:
+		_turning = 0.0
+	else:
+		_turning = MovementRules.turn_share(_walk_velocity, held, top_speed, _turning)
+		horizontal = MovementRules.next_velocity(_walk_velocity, held, _tuning, modifier, delta, _turning)
 		facing_yaw = MovementRules.turn_toward(facing_yaw, held, _tuning.turn_speed_deg, delta)
 
-	var fall: float = 0.0 if is_on_floor() else velocity.y - _tuning.gravity * delta
-	velocity = Vector3(horizontal.x, fall, horizontal.z)
+	var push: Vector3 = horizontal
+	var fall: float = velocity.y - _tuning.gravity * delta
+	if is_on_floor():
+		push = MovementRules.slope_velocity(horizontal, get_floor_normal())
+		fall = 0.0
+	velocity = Vector3(push.x, fall, push.z)
 	move_and_slide()
 
-	if step_velocity == Vector3.ZERO:
-		_walk_velocity = Vector3(velocity.x, 0.0, velocity.z)
-	else:
+	if stepped:
 		_walk_velocity = exit_velocity
-	_model.update_motion(ground_speed(), facing_yaw, _sidestep, delta)
+	elif is_on_wall():
+		_walk_velocity = Vector3(velocity.x, 0.0, velocity.z).limit_length(horizontal.length())
+	else:
+		_walk_velocity = horizontal
+	_model.update_motion(ground_speed(), facing_yaw, _sidestep,
+			get_floor_normal() if is_on_floor() else Vector3.ZERO, delta)
 
 
 ## Asks for a sidestep on the next physics tick.
@@ -89,6 +103,7 @@ func reset_to(start: Transform3D) -> void:
 	facing_yaw = start.basis.get_euler().y
 	velocity = Vector3.ZERO
 	_walk_velocity = Vector3.ZERO
+	_turning = 0.0
 	_sidestep = Sidestep.new(_tuning)
 	_sidestep_requested = false
 	_model.reset_pose(facing_yaw)

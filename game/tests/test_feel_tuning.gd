@@ -71,8 +71,13 @@ func test_every_value_in_feel_tres_is_inside_its_range() -> void:
 
 func test_the_script_defaults_are_the_agreed_starting_values() -> void:
 	var defaults: FeelTuning = FeelTuning.new()
-	assert_eq(defaults.acceleration, 18.0, "0.3 s to full speed at 5.5 m/s")
-	assert_eq(defaults.deceleration, 24.0)
+	assert_eq(defaults.move_speed, 5.5)
+	assert_eq(defaults.acceleration, 55.0, "0.1 s to full speed at 5.5 m/s")
+	assert_eq(defaults.deceleration, 70.0)
+	assert_eq(defaults.turn_acceleration, 140.0)
+	assert_eq(defaults.turn_speed_deg, 1800.0)
+	assert_eq(defaults.sidestep_recovery_speed, 0.45)
+	assert_eq(defaults.camera_follow_speed, 60.0)
 	assert_eq(defaults.camera_fov, 60.0)
 
 

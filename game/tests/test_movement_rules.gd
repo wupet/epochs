@@ -286,3 +286,86 @@ func test_turn_ignores_vertical_component_of_direction() -> void:
 	var a: float = MovementRules.turn_toward(0.0, Vector3(-1, 0, 0), 720.0, 0.05)
 	var b: float = MovementRules.turn_toward(0.0, Vector3(-1, 5, 0), 720.0, 0.05)
 	assert_almost_eq(a, b, 0.0001)
+
+
+# --- turning ---
+
+func test_turn_share_grows_with_the_angle_between_the_held_direction_and_the_velocity() -> void:
+	# (1 - cos angle) / 2: straight on 0, a right angle 0.5, right round 1. 10 degrees is 0.0076.
+	var v: Vector3 = Vector3(0, 0, -3)
+	assert_eq(MovementRules.turn_share(v, Vector3(0, 0, -1), 5.0, 0.0), 0.0)
+	assert_almost_eq(MovementRules.turn_share(v, Vector3(1, 0, 0), 5.0, 0.0), 0.5, 0.0001)
+	assert_almost_eq(MovementRules.turn_share(v, Vector3(0, 0, 1), 5.0, 0.0), 1.0, 0.0001)
+	assert_almost_eq(MovementRules.turn_share(v, Vector3(0.173648, 0, -0.984808), 5.0, 0.0), 0.0076, 0.0001)
+
+
+func test_turn_share_is_held_through_a_standstill_until_the_turn_is_done() -> void:
+	var back: Vector3 = Vector3(0, 0, 1)
+	assert_eq(MovementRules.turn_share(Vector3.ZERO, back, 5.0, 1.0), 1.0, "standing still half way through")
+	assert_eq(MovementRules.turn_share(back * 2.0, back, 5.0, 1.0), 1.0, "now moving the held way, not there yet")
+	assert_eq(MovementRules.turn_share(back * 5.0, back, 5.0, 1.0), 0.0, "done")
+	assert_eq(MovementRules.turn_share(back * 2.0, Vector3.ZERO, 5.0, 1.0), 0.0, "let go")
+	assert_eq(MovementRules.turn_share(Vector3.ZERO, back, 5.0, 0.0), 0.0, "a start from rest is not a turn")
+
+
+## Ticks at 60 per second until the velocity is `direction` at full speed. Checks the top speed on the way.
+func _ticks_to(from: Vector3, direction: Vector3, t: FeelTuning, m: float) -> int:
+	var top: float = maxf(from.length(), t.move_speed * m)
+	var v: Vector3 = from
+	var turning: float = 0.0
+	for i: int in 120:
+		if v.is_equal_approx(direction * t.move_speed * m):
+			return i
+		turning = MovementRules.turn_share(v, direction, t.move_speed * m, turning)
+		v = MovementRules.next_velocity(v, direction, t, m, 1.0 / 60.0, turning)
+		assert_true(v.length() <= top + 0.0001, "never above the top speed")
+	return -1
+
+
+func test_turning_right_round_uses_the_turn_acceleration_all_the_way_at_every_modifier() -> void:
+	# From 5 to -5 at 120 m/s2 is 10 / 120 = 0.0833 s: 5 ticks. At 20 m/s2 it would be 30.
+	var t: FeelTuning = _tuning(5.0, 20.0, 40.0)
+	t.turn_acceleration = 120.0
+	for m: float in [0.5, 1.0, 1.5]:
+		assert_between(_ticks_to(Vector3(0, 0, -5.0 * m), Vector3(0, 0, 1), t, m), 5, 6, "%sx" % m)
+
+
+func test_turning_never_passes_the_top_speed_at_any_angle_and_starts_are_unchanged() -> void:
+	var t: FeelTuning = _tuning(5.0, 20.0, 40.0)
+	t.turn_acceleration = 120.0
+	for angle: int in range(0, 360, 15):
+		var way: Vector3 = Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(angle))
+		assert_between(_ticks_to(Vector3(0, 0, -5), way, t, 1.0), 0, 12, "%d degrees" % angle)
+	assert_eq(_ticks_to(Vector3.ZERO, Vector3.FORWARD, t, 1.0), 15, "0.25 s from rest, as before")
+
+
+func test_turning_while_slowed_still_arrives_in_finite_time() -> void:
+	# The modifier drops while the player turns: from 7.5 m/s one way to a slow speed the other way.
+	var t: FeelTuning = _tuning(5.0, 20.0, 40.0)
+	t.turn_acceleration = 120.0
+	for m: float in [0.05, 0.1, 0.5]:
+		for angle: float in [0.0, 45.0, 90.0, 180.0]:
+			var way: Vector3 = Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(angle))
+			assert_between(_ticks_to(Vector3(0, 0, -7.5), way, t, m), 1, 25, "%sx, %s degrees" % [m, angle])
+
+
+# --- slope_velocity ---
+
+func test_slope_velocity_changes_nothing_on_the_flat() -> void:
+	assert_almost_eq(MovementRules.slope_velocity(Vector3(3, 0, 4), Vector3.UP), Vector3(3, 0, 4), Vector3.ONE * 0.0001)
+	assert_eq(MovementRules.slope_velocity(Vector3.ZERO, Vector3(0.5, 0.8, 0).normalized()), Vector3.ZERO)
+
+
+func test_slope_velocity_covers_the_same_ground_every_way_on_a_slope() -> void:
+	# A 20 degree slope rising toward +X. Going straight up or down, the way along the slope is
+	# 1 / cos 20 = 1.0642 times the ground covered. Straight across it is the same.
+	var normal: Vector3 = Vector3(-sin(deg_to_rad(20.0)), cos(deg_to_rad(20.0)), 0.0)
+	assert_almost_eq(MovementRules.slope_velocity(Vector3(5, 0, 0), normal), Vector3(5.32089, 0, 0), Vector3.ONE * 0.0001)
+	assert_almost_eq(MovementRules.slope_velocity(Vector3(-5, 0, 0), normal), Vector3(-5.32089, 0, 0), Vector3.ONE * 0.0001)
+	assert_almost_eq(MovementRules.slope_velocity(Vector3(0, 0, 5), normal), Vector3(0, 0, 5), Vector3.ONE * 0.0001)
+	for angle: int in range(0, 360, 30):
+		var flat: Vector3 = Vector3(5, 0, 0).rotated(Vector3.UP, deg_to_rad(angle))
+		var push: Vector3 = MovementRules.slope_velocity(flat, normal)
+		# What Godot does with it: flatten it onto the slope and keep its length.
+		var moved: Vector3 = push.slide(normal).normalized() * push.length()
+		assert_almost_eq(Vector3(moved.x, 0, moved.z), flat, Vector3.ONE * 0.0001, "%d degrees" % angle)
