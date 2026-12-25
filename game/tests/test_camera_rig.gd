@@ -4,18 +4,28 @@ extends SceneTest
 
 const GAP: float = 0.36  # a capsule's radius, just clear of the surface
 
-## Calls `check` at the end of every drawn frame, after the camera has moved.
-class FrameCheck extends Node:
-	var check: Callable
+## Calls `hook` every drawn frame: before the camera moves for a negative priority, after it for a
+## positive one.
+class FrameHook extends Node:
+	var hook: Callable
 
-	func _init() -> void:
-		process_priority = 100
+	func _init(priority: int) -> void:
+		process_priority = priority
 
 	func _process(_delta: float) -> void:
-		check.call()
+		hook.call()
 
 
 var _bad: Array[String] = []
+var _frames: int = 0
+var _where: String = ""
+var _turn_per_frame: float = 0.0
+
+
+func before_each() -> void:
+	await super.before_each()
+	_bad.clear()
+	_frames = 0
 
 
 func _near_plane_corners() -> Array[Vector3]:
@@ -38,9 +48,17 @@ func _is_inside_a_solid(point: Vector3) -> bool:
 
 
 ## Notes a problem if the near plane is inside a solid, or a solid is between it and the player.
-func _check_camera(label: String) -> void:
+## With `trailing`, the line goes by way of the point the camera orbits: that point can trail metres
+## behind, and then the camera may look past a pillar at the player without having gone through it.
+func _check_camera(label: String, trailing: bool = false) -> void:
 	var head: Vector3 = player.get_global_transform_interpolated().origin + Vector3.UP * tuning.camera_height
 	var space: PhysicsDirectSpaceState3D = player.get_world_3d().direct_space_state
+	if trailing:
+		var pivot_ray: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(head, rig.global_position, 1)
+		if _is_inside_a_solid(rig.global_position) or not space.intersect_ray(pivot_ray).is_empty():
+			_bad.append("%s: orbiting a point behind a solid" % label)
+			return
+		head = rig.global_position
 	for corner: Vector3 in _near_plane_corners():
 		var ray: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(head, corner, 1)
 		ray.hit_from_inside = true
@@ -83,7 +101,8 @@ func test_the_camera_never_goes_into_or_behind_anything_solid() -> void:
 	var spots: Dictionary[String, Vector3] = _spots()
 	for spot: String in spots:
 		_bad.clear()
-		player.reset_to(Transform3D(Basis.IDENTITY, spots[spot]))
+		await stand(spots[spot])
+		assert_lt(flat_distance(rig.global_position, spots[spot]), 0.01, "the camera is at %s" % spot)
 		for distance: float in [tuning.camera_distance_min, 4.5, tuning.camera_distance_max]:
 			tuning.camera_distance = distance
 			for pitch: float in [tuning.pitch_min_deg, -30.0, -10.0, 0.0, tuning.pitch_max_deg]:
@@ -94,21 +113,72 @@ func test_the_camera_never_goes_into_or_behind_anything_solid() -> void:
 		assert_eq(_bad.size(), 0, "%s: %s" % [spot, "" if _bad.is_empty() else _bad[0]])
 
 
-func test_the_camera_stays_clear_while_running_and_stepping_round_pillars() -> void:
-	var frame: FrameCheck = FrameCheck.new()
-	frame.check = func() -> void:
-		rig.look(rig.yaw + 0.03, rig.pitch_deg)
-		_check_camera("player at %s" % player.global_position)
+## Turns the camera by _turn_per_frame before every drawn frame, and checks the frame after the camera has moved.
+func _orbit_and_check(trailing: bool = false) -> void:
+	var turn: FrameHook = FrameHook.new(-100)
+	turn.hook = func() -> void: rig.look(rig.yaw + _turn_per_frame, rig.pitch_deg)
+	main.add_child(turn)
+	var check: FrameHook = FrameHook.new(100)
+	check.hook = func() -> void:
+		_frames += 1
+		_check_camera("%s, player at %s" % [_where, player.global_position], trailing)
+	main.add_child(check)
+
+
+## Runs and sidesteps past everything that can get between the camera and the player.
+func _tour() -> void:
+	# x, y, z of the start and the way the player faces, in degrees.
+	var legs: Dictionary[String, Vector4] = {
+		"round a pillar": Vector4(4.0 + 0.5 + GAP, 0.0, 9.5, 0.0),
+		"other side of the pillar": Vector4(4.0 - 0.5 - GAP, 0.0, 6.5, 180.0),
+		"between the pair": Vector4(-12.0, 0.0, 13.0, 0.0),
+		"up the ramp": Vector4(2.5, 0.0, -8.5, -90.0),
+		"beside the ramp": Vector4(4.0, 0.0, -8.0 + GAP, -90.0),
+		"off the ledge, east": Vector4(15.0, 2.0, -10.0, -90.0),
+		"off the ledge, south": Vector4(14.0, 2.0, -9.0, 180.0),
+		"into the south wall": Vector4(0.0, 0.0, 17.5, 180.0),
+		"into the inner wall": Vector4(-3.0, 0.0, -1.0, 0.0),
+		"round the inner wall's end": Vector4(2.0 + GAP, 0.0, -1.0, 0.0),
+	}
+	for leg: String in legs:
+		_where = leg
+		var at: Vector4 = legs[leg]
+		await stand(Vector3(at.x, at.y, at.z), at.w)
+		hold(&"move_forward")
+		for i: int in range(4):
+			player.request_sidestep()
+			await ticks(20)
+		release_all()
+		player.request_sidestep()  # backwards, off whatever it ran into
+		await ticks(20)
+
+
+func test_the_camera_stays_clear_while_running_and_stepping() -> void:
 	player.speed_modifier = 1.5
-	stand(Vector3(4.0 + 0.5 + GAP, 0.0, 9.5))
-	main.add_child(frame)
-	hold(&"move_forward")
-	# The camera keeps turning, so the run curls round against PillarCentre and past it.
-	for i: int in range(12):
-		player.request_sidestep()
-		await ticks(25)
-		if i % 4 == 3:
-			stand(Vector3(4.0 - 0.5 - GAP, 0.0, 9.5), 90.0 * i)
+	_orbit_and_check()
+	for turn: float in [0.03, -0.12]:
+		_turn_per_frame = turn
+		await _tour()
+	assert_gt(_frames, 200, "frames were checked")
+	assert_eq(_bad.size(), 0, "" if _bad.is_empty() else "%d frames, first %s" % [_bad.size(), _bad[0]])
+
+
+func test_the_camera_stays_clear_with_extreme_tuning() -> void:
+	tuning.move_speed = 12.0
+	tuning.sidestep_distance = 6.0
+	tuning.camera_follow_speed = 1.0
+	tuning.camera_height = 0.5
+	tuning.camera_fov = 100.0
+	tuning.camera_collision_margin = 0.1
+	tuning.camera_return_speed = 20.0
+	tuning.camera_distance = 12.0
+	tuning.camera_distance_max = 20.0
+	tuning.camera_start_pitch_deg = 5.0
+	player.speed_modifier = 1.5
+	_turn_per_frame = 0.05
+	_orbit_and_check(true)
+	await _tour()
+	assert_gt(_frames, 100, "frames were checked")
 	assert_eq(_bad.size(), 0, "" if _bad.is_empty() else "%d frames, first %s" % [_bad.size(), _bad[0]])
 
 
@@ -116,7 +186,7 @@ func test_a_trailing_camera_does_not_cut_through_a_corner() -> void:
 	# With a very soft follow, the point the camera orbits can be left on the far side of a pillar.
 	tuning.camera_follow_speed = 1.0
 	player.set_physics_process(false)
-	stand(Vector3(4.0 + 0.5 + GAP, 0.0, 8.0), -90.0)  # the camera looks along +X
+	await stand(Vector3(4.0 + 0.5 + GAP, 0.0, 8.0), -90.0)  # the camera looks along +X
 	rig.global_position = Vector3(3.0, tuning.camera_height, 8.0)
 	rig._process(0.001)
 	_check_camera("pivot left behind PillarCentre")
@@ -125,11 +195,11 @@ func test_a_trailing_camera_does_not_cut_through_a_corner() -> void:
 
 func test_the_drawn_camera_keeps_the_player_near_the_centre() -> void:
 	tuning.camera_follow_speed = 25.0
-	stand(Vector3(-6.0, 0.0, 18.0))
+	await stand(Vector3(-6.0, 0.0, 18.0))
 	player.speed_modifier = 1.5
 	var lag: Array[float] = [0.0]
-	var frame: FrameCheck = FrameCheck.new()
-	frame.check = func() -> void:
+	var frame: FrameHook = FrameHook.new(100)
+	frame.hook = func() -> void:
 		lag[0] = maxf(lag[0], flat_distance(rig.global_position, player.get_global_transform_interpolated().origin))
 	main.add_child(frame)
 	hold(&"move_forward")
@@ -141,7 +211,7 @@ func test_the_drawn_camera_keeps_the_player_near_the_centre() -> void:
 
 func test_a_wall_pulls_the_camera_in_at_once_and_lets_it_out_gently() -> void:
 	tuning.camera_distance = 4.5
-	stand(OPEN_FLOOR)
+	await stand(OPEN_FLOOR)
 	await get_tree().process_frame
 	assert_almost_eq(camera.position.z, 4.5, 0.01, "full distance in the open")
 	player.set_physics_process(false)
@@ -159,7 +229,7 @@ func test_a_wall_pulls_the_camera_in_at_once_and_lets_it_out_gently() -> void:
 
 
 func test_the_distance_stays_inside_the_limits() -> void:
-	stand(OPEN_FLOOR)
+	await stand(OPEN_FLOOR)
 	for i: int in range(40):
 		rig.zoom(1.0)
 	assert_eq(rig.wanted_distance(), tuning.camera_distance_max)
@@ -175,11 +245,11 @@ func test_the_distance_stays_inside_the_limits() -> void:
 
 func test_the_character_hides_when_the_camera_is_pushed_into_it() -> void:
 	var body: MeshInstance3D = player.get_node("Model/Body/Armature/Skeleton3D/SuperHero_Male") as MeshInstance3D
-	stand(OPEN_FLOOR)
+	await stand(OPEN_FLOOR)
 	assert_eq(body.cast_shadow, GeometryInstance3D.SHADOW_CASTING_SETTING_ON, "solid in the open")
-	stand(Vector3(5, 0, 20 - GAP))
+	await stand(Vector3(5, 0, 20 - GAP))
 	assert_eq(body.cast_shadow, GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY, "hidden against a wall")
-	stand(OPEN_FLOOR)
+	await stand(OPEN_FLOOR)
 	assert_eq(body.cast_shadow, GeometryInstance3D.SHADOW_CASTING_SETTING_ON, "solid again")
 
 
@@ -191,7 +261,7 @@ func _move_mouse(by: Vector2) -> void:
 
 
 func test_the_mouse_turns_the_camera_at_once_and_only_while_captured() -> void:
-	stand(OPEN_FLOOR)
+	await stand(OPEN_FLOOR)
 	mouse.capture()
 	_move_mouse(Vector2(100, 0))
 	var turned: float = deg_to_rad(-100.0 * tuning.mouse_sensitivity)

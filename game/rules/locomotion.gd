@@ -80,6 +80,18 @@ static func step_legs(step_direction: Vector3, facing_yaw: float) -> Vector2:
 	return Vector2(angle - signf(angle) * PI, -1.0)
 
 
+## How far to turn the legs now, in radians. `legs` is what step_legs gave at the start of the
+## step and `amount` (0 to 1) how much of it to use. The facing may have turned toward the step
+## since then, so the legs stop at the line of the step instead of pointing past it.
+static func leg_turn(legs: Vector2, step_direction: Vector3, facing_yaw: float, amount: float) -> float:
+	var turn: float = legs.x * amount
+	var along: Vector3 = step_direction * legs.y  # backwards legs point away from the step
+	var remaining: float = angle_difference(facing_yaw, atan2(-along.x, -along.z))
+	if turn * remaining <= 0.0:
+		return 0.0
+	return signf(turn) * minf(absf(turn), absf(remaining))
+
+
 ## The walking velocity a sidestep hands over when it ends. Only the part of the step that goes
 ## the way the player is holding carries on, and never faster than `top_speed`. So holding the
 ## step direction runs straight on, and holding nothing (or the other way) starts from rest.

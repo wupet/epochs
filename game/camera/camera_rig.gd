@@ -83,7 +83,8 @@ func wanted_distance() -> float:
 	return _clamp_distance(_tuning.camera_distance + _zoom_offset)
 
 
-## Behind the player, at the default pitch and distance, with no easing.
+## Behind the player, at the default pitch and distance, with no easing. If the player has just been
+## moved, call it inside the same physics tick.
 func reset_behind_target() -> void:
 	_zoom_offset = 0.0
 	look(target.facing_yaw, _tuning.camera_start_pitch_deg)

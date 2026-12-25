@@ -29,6 +29,10 @@ static var _shared: FeelTuning = null
 ## doesn't snap the character from one pose to another.
 @export_range(0.0, 0.5, 0.01, "suffix:s") var anim_blend_time: float = 0.1
 
+@export_group("Falling")
+## How fast a fall speeds up, in m/s per second. 9.8 is real gravity; higher feels heavier.
+@export_range(1.0, 60.0, 0.1, "suffix:m/s²") var gravity: float = 9.8
+
 @export_group("Sidestep")
 ## How far a sidestep travels, in metres.
 @export_range(0.5, 6.0, 0.1, "suffix:m") var sidestep_distance: float = 2.2

@@ -37,7 +37,8 @@ func update_motion(ground_speed: float, facing_yaw: float, sidestep: Sidestep, d
 	if stepping and not _was_stepping:
 		_step_legs = Locomotion.step_legs(sidestep.step_direction, facing_yaw)
 	_was_stepping = stepping
-	_leg_twist.angle = _step_legs.x * _tuning.sidestep_leg_turn * minf(lean.length(), 1.0)
+	_leg_twist.angle = Locomotion.leg_turn(_step_legs, sidestep.step_direction, facing_yaw,
+			_tuning.sidestep_leg_turn * minf(lean.length(), 1.0))
 
 	var blend: float = _tuning.walk_run_blend_speed
 	var move: float = 1.0 if stepping else Locomotion.move_weight(ground_speed, blend)

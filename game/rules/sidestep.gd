@@ -20,6 +20,9 @@ var state: State = State.READY
 ## Unit horizontal direction of the current step, or of the last one after it ends.
 ## Vector3.ZERO until the first step.
 var step_direction: Vector3 = Vector3.ZERO
+## How much of the last advance() was step, 0 to 1. Below 1 on the tick the step ends, when the
+## rest of the tick is free for walking.
+var step_share: float = 0.0
 
 var _tuning: FeelTuning
 # Values copied at the start of a step, so a live edit applies from the next sidestep.
@@ -71,7 +74,9 @@ func try_start(direction: Vector3, facing: Vector3) -> bool:
 ## for this tick (Vector3.ZERO unless a step ran during the tick).
 func advance(delta: float) -> Vector3:
 	var speed: float = _distance / _duration
+	step_share = 0.0
 	if state == State.STEPPING:
+		step_share = 1.0
 		if delta <= 0.0:
 			return step_direction * speed
 		var remaining: float = _duration - _elapsed
@@ -84,6 +89,7 @@ func advance(delta: float) -> Vector3:
 		_since_end = delta - remaining
 		state = State.RECOVERING
 		_finish_recovery_if_due()
+		step_share = remaining / delta
 		return step_direction * (speed * remaining / delta)
 	if delta > 0.0:
 		_since_end += delta

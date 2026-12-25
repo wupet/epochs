@@ -36,20 +36,22 @@ func _physics_process(delta: float) -> void:
 	_sidestep_requested = false
 
 	var step_velocity: Vector3 = _sidestep.advance(delta)
-	var horizontal: Vector3 = step_velocity
+	# On the tick a step ends, the rest of the tick is walking at the velocity it hands over.
+	var exit_velocity: Vector3 = Locomotion.step_exit_velocity(_sidestep.step_direction, held,
+			MovementRules.effective_speed(_tuning.move_speed, speed_modifier))
+	var horizontal: Vector3 = step_velocity + exit_velocity * (1.0 - _sidestep.step_share)
 	if step_velocity == Vector3.ZERO:
 		horizontal = MovementRules.next_velocity(_walk_velocity, held, _tuning, speed_modifier, delta)
 		facing_yaw = MovementRules.turn_toward(facing_yaw, held, _tuning.turn_speed_deg, delta)
 
-	var fall: float = 0.0 if is_on_floor() else velocity.y + get_gravity().y * delta
+	var fall: float = 0.0 if is_on_floor() else velocity.y - _tuning.gravity * delta
 	velocity = Vector3(horizontal.x, fall, horizontal.z)
 	move_and_slide()
 
 	if step_velocity == Vector3.ZERO:
 		_walk_velocity = Vector3(velocity.x, 0.0, velocity.z)
 	else:
-		_walk_velocity = Locomotion.step_exit_velocity(_sidestep.step_direction, held,
-				MovementRules.effective_speed(_tuning.move_speed, speed_modifier))
+		_walk_velocity = exit_velocity
 	_model.update_motion(ground_speed(), facing_yaw, _sidestep, delta)
 
 
@@ -80,7 +82,8 @@ func set_fade(amount: float) -> void:
 
 
 ## Puts the player at `start`, facing the way it points, standing still with no sidestep running.
-## Keeps the speed modifier.
+## Keeps the speed modifier. Call it inside a physics tick: only then does the drawn position follow
+## at once, which the camera needs.
 func reset_to(start: Transform3D) -> void:
 	global_position = start.origin
 	facing_yaw = start.basis.get_euler().y

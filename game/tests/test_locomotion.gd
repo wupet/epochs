@@ -97,6 +97,27 @@ func test_legs_turn_to_the_step_and_run_backwards_for_a_backward_step() -> void:
 			assert_eq(legs.y, c[2] as float, "%s play direction" % c[0])
 
 
+func test_legs_never_turn_past_the_step_as_the_facing_catches_up() -> void:
+	for angle_deg: float in [90.0, -90.0, 45.0, -60.0]:
+		var step: Vector3 = Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(angle_deg))
+		var legs: Vector2 = Locomotion.step_legs(step, 0.0)
+		assert_almost_eq(rad_to_deg(Locomotion.leg_turn(legs, step, 0.0, 1.0)), angle_deg, 0.01, "all the way at first")
+		assert_almost_eq(rad_to_deg(Locomotion.leg_turn(legs, step, 0.0, 0.5)), angle_deg * 0.5, 0.01, "scaled")
+		for i: int in range(11):
+			var facing: float = deg_to_rad(angle_deg) * i * 0.1
+			var hips: float = facing + Locomotion.leg_turn(legs, step, facing, 0.8)
+			assert_true(absf(hips) <= absf(deg_to_rad(angle_deg)) + 0.0001, "%s: facing %s, hips %s" % [angle_deg, facing, hips])
+		var past: float = deg_to_rad(angle_deg) * 1.2
+		assert_eq(Locomotion.leg_turn(legs, step, past, 1.0), 0.0, "facing already past the step")
+
+
+func test_legs_running_backwards_never_turn_past_the_line_of_the_step() -> void:
+	var step: Vector3 = Vector3(-1, 0, 1).normalized()  # back-left: the hips turn 45 degrees right
+	var legs: Vector2 = Locomotion.step_legs(step, 0.0)
+	assert_almost_eq(rad_to_deg(Locomotion.leg_turn(legs, step, 0.0, 1.0)), -45.0, 0.01)
+	assert_almost_eq(rad_to_deg(Locomotion.leg_turn(legs, step, deg_to_rad(-30.0), 1.0)), -15.0, 0.01)
+
+
 func test_exit_velocity_carries_on_only_the_way_that_is_held() -> void:
 	var step: Vector3 = Vector3.RIGHT
 	assert_eq(Locomotion.step_exit_velocity(step, Vector3.ZERO, 5.5), Vector3.ZERO, "nothing held: stop")

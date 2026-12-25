@@ -61,8 +61,11 @@ func release_all() -> void:
 		Input.action_release(action)
 
 
-## Stands the player at `position` facing `yaw_deg`, with the camera behind it.
+## Stands the player at `position` facing `yaw_deg`, with the camera behind it. Call it with await:
+## moving the player only takes effect at once inside a physics tick (see Main._physics_process).
 func stand(position: Vector3, yaw_deg: float = 0.0) -> void:
+	if not Engine.is_in_physics_frame():
+		await get_tree().physics_frame
 	player.reset_to(Transform3D(Basis(Vector3.UP, deg_to_rad(yaw_deg)), position))
 	rig.reset_behind_target()
 

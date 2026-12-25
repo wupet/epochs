@@ -10,6 +10,7 @@ deceleration = 36.0
 turn_speed_deg = 720.0
 walk_run_blend_speed = 5.0
 anim_blend_time = 0.1
+gravity = 9.8
 sidestep_distance = 2.2
 sidestep_duration = 0.22
 sidestep_recovery = 0.35

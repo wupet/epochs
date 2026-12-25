@@ -39,6 +39,24 @@ func _new() -> Sidestep:
 	return Sidestep.new(_tuning)
 
 
+# --- how much of a tick was step ---
+
+func test_step_share_says_how_much_of_the_last_tick_was_step() -> void:
+	var s: Sidestep = _new()
+	s.advance(0.1)
+	assert_eq(s.step_share, 0.0, "ready: none of it")
+	s.try_start(RIGHT, FORWARD)
+	s.advance(0.1)
+	assert_eq(s.step_share, 1.0, "all of it")
+	s.advance(0.1)
+	assert_eq(s.step_share, 1.0)
+	var velocity: Vector3 = s.advance(0.1)  # 0.05 s of the step is left
+	assert_almost_eq(s.step_share, 0.5, 0.0001, "half of it")
+	assert_almost_eq(velocity.length(), 8.0 * s.step_share, 0.0001, "matches the averaged velocity")
+	s.advance(0.1)
+	assert_eq(s.step_share, 0.0, "recovering: none of it")
+
+
 # --- states ---
 
 func test_starts_ready_and_not_stepping() -> void:

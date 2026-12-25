@@ -7,6 +7,8 @@ extends Node3D
 @onready var _camera_rig: CameraRig = $CameraRig
 @onready var _mouse: MouseCapture = $MouseCapture
 
+var _reset_requested: bool = false
+
 
 func _ready() -> void:
 	_mouse.captured_changed.connect(_on_mouse_captured_changed)
@@ -16,6 +18,14 @@ func _ready() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"reset_arena"):
+		_reset_requested = true
+
+
+# The reset waits for the physics tick. Outside one, Godot still gives the player's old drawn
+# position after a teleport, and the camera would go there and then swoop across the arena.
+func _physics_process(_delta: float) -> void:
+	if _reset_requested:
+		_reset_requested = false
 		reset_arena()
 
 

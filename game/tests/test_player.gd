@@ -6,7 +6,7 @@ const SKELETON: String = "Model/Body/Armature/Skeleton3D"
 
 func test_reaches_the_effective_speed_at_every_modifier() -> void:
 	for modifier: float in [0.5, 1.0, 1.5]:
-		stand(Vector3(-6.0, 0.0, 14.0))
+		await stand(Vector3(-6.0, 0.0, 14.0))
 		player.speed_modifier = modifier
 		hold(&"move_forward")
 		await ticks(30)
@@ -18,7 +18,7 @@ func test_reaches_the_effective_speed_at_every_modifier() -> void:
 
 
 func test_the_character_faces_the_way_it_runs() -> void:
-	stand(OPEN_FLOOR)
+	await stand(OPEN_FLOOR)
 	hold(&"move_right")
 	await ticks(40)
 	assert_gt(player.facing_direction().dot(Vector3.RIGHT), 0.999)
@@ -31,7 +31,7 @@ func test_the_character_faces_the_way_it_runs() -> void:
 
 func test_sidestep_covers_its_distance_and_keeps_the_facing() -> void:
 	for action: StringName in ACTIONS:
-		stand(OPEN_FLOOR)
+		await stand(OPEN_FLOOR)
 		await ticks(2)
 		hold(action)
 		player.request_sidestep()
@@ -43,7 +43,7 @@ func test_sidestep_covers_its_distance_and_keeps_the_facing() -> void:
 
 
 func test_sidestep_with_nothing_held_goes_backwards_and_stops() -> void:
-	stand(OPEN_FLOOR, 90.0)  # facing -X, so backwards is +X
+	await stand(OPEN_FLOOR, 90.0)  # facing -X, so backwards is +X
 	await ticks(2)
 	player.request_sidestep()
 	await ticks(16)
@@ -52,7 +52,7 @@ func test_sidestep_with_nothing_held_goes_backwards_and_stops() -> void:
 
 
 func test_sidestep_ignores_the_speed_modifier() -> void:
-	stand(OPEN_FLOOR)
+	await stand(OPEN_FLOOR)
 	player.speed_modifier = 0.5
 	await ticks(2)
 	player.request_sidestep()
@@ -61,7 +61,7 @@ func test_sidestep_ignores_the_speed_modifier() -> void:
 
 
 func test_sidestep_held_the_same_way_runs_straight_on_at_walking_speed() -> void:
-	stand(OPEN_FLOOR)
+	await stand(OPEN_FLOOR)
 	await ticks(2)
 	hold(&"move_forward")
 	player.request_sidestep()
@@ -73,8 +73,52 @@ func test_sidestep_held_the_same_way_runs_straight_on_at_walking_speed() -> void
 		assert_almost_eq(player.ground_speed(), 5.0, 0.02, "tick %d after the step" % i)
 
 
+func test_running_on_out_of_a_step_never_has_a_short_tick() -> void:
+	for duration: float in [0.2, 0.21, 0.22, 0.225]:
+		for modifier: float in [0.5, 1.0, 1.5]:
+			tuning.sidestep_duration = duration
+			await stand(OPEN_FLOOR)
+			player.speed_modifier = modifier
+			hold(&"move_forward")
+			await ticks(25)
+			player.request_sidestep()
+			await ticks(1)
+			var walking: float = 5.0 * modifier / 60.0
+			var last: Vector3 = player.global_position
+			var shortest: float = INF
+			for i: int in range(20):
+				await ticks(1)
+				shortest = minf(shortest, flat_distance(player.global_position, last))
+				last = player.global_position
+			assert_gt(shortest, walking * 0.999, "step of %s s at %sx" % [duration, modifier])
+			release_all()
+
+
+func test_gravity_comes_from_the_tuning() -> void:
+	for gravity: float in [5.0, 20.0]:
+		tuning.gravity = gravity
+		await stand(OPEN_FLOOR + Vector3.UP * 6.0)
+		await ticks(1)
+		var before: float = player.velocity.y
+		await ticks(30)
+		assert_almost_eq(before - player.velocity.y, gravity * 0.5, 0.01)
+
+
+func test_the_hips_never_point_past_the_run_after_a_sideways_step() -> void:
+	var twist: LegTwist = player.get_node("Model/Body/Armature/Skeleton3D/LegTwist") as LegTwist
+	await stand(OPEN_FLOOR)
+	await ticks(2)
+	hold(&"move_left")
+	player.request_sidestep()
+	var most: float = 0.0
+	for i: int in range(40):
+		await ticks(1)
+		most = maxf(most, rad_to_deg(player.facing_yaw + twist.angle))
+	assert_between(most, 85.0, 90.1, "the hips reach the run direction and stop there")
+
+
 func test_sidestep_is_refused_during_recovery_then_allowed() -> void:
-	stand(OPEN_FLOOR)
+	await stand(OPEN_FLOOR)
 	await ticks(2)
 	player.request_sidestep()
 	await ticks(18)  # 0.3 s: past the step, inside the recovery
@@ -92,7 +136,7 @@ func test_sidestep_is_refused_during_recovery_then_allowed() -> void:
 
 
 func test_a_wall_stops_a_sidestep() -> void:
-	stand(Vector3(0.0, 0.0, 19.0))  # facing away from the south wall, 1 m from it
+	await stand(Vector3(0.0, 0.0, 19.0))  # facing away from the south wall, 1 m from it
 	await ticks(2)
 	player.request_sidestep()
 	await ticks(20)
@@ -100,7 +144,7 @@ func test_a_wall_stops_a_sidestep() -> void:
 
 
 func test_climbs_the_ramp_and_falls_off_the_ledge() -> void:
-	stand(Vector3(2.0, 0.0, -10.0), -90.0)
+	await stand(Vector3(2.0, 0.0, -10.0), -90.0)
 	await ticks(2)
 	hold(&"move_forward")
 	var lost_floor: int = 0
@@ -123,7 +167,7 @@ func test_climbs_the_ramp_and_falls_off_the_ledge() -> void:
 	assert_almost_eq(player.global_position.y, 0.0, 0.03)
 	# Off the east side of the ledge.
 	release_all()
-	stand(Vector3(16.5, 2.0, -10.0), -90.0)
+	await stand(Vector3(16.5, 2.0, -10.0), -90.0)
 	await ticks(2)
 	hold(&"move_forward")
 	await ticks(90)
@@ -160,7 +204,7 @@ func test_the_feet_do_not_slide_at_any_modifier_or_blend() -> void:
 			Vector2(1.0, 8.0), Vector2(1.5, 5.0), Vector2(1.5, 8.0)]:
 		var modifier: float = c.x
 		tuning.walk_run_blend_speed = c.y
-		stand(Vector3(-6.0, 0.0, 18.0))
+		await stand(Vector3(-6.0, 0.0, 18.0))
 		player.speed_modifier = modifier
 		hold(&"move_forward")
 		await ticks(30)
@@ -193,7 +237,7 @@ func test_the_feet_do_not_slide_at_any_modifier_or_blend() -> void:
 
 
 func test_lean_tilts_the_model_into_the_step_but_not_the_body() -> void:
-	stand(OPEN_FLOOR, 90.0)
+	await stand(OPEN_FLOOR, 90.0)
 	await ticks(2)
 	hold(&"move_forward")  # the camera is behind the player, so forward is -X
 	player.request_sidestep()
