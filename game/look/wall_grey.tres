@@ -1,5 +1,9 @@
-[gd_resource type="StandardMaterial3D" format=3]
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://look/toon.gdshader" id="1_shader"]
+[ext_resource type="Material" path="res://look/outline_box.tres" id="2_outline"]
 
 [resource]
-albedo_color = Color(0.62, 0.63, 0.65, 1)
-roughness = 1.0
+next_pass = ExtResource("2_outline")
+shader = ExtResource("1_shader")
+shader_parameter/base_color = Color(0.62, 0.63, 0.65, 1)

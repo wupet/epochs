@@ -1,0 +1,9 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://look/toon.gdshader" id="1_shader"]
+[ext_resource type="Texture2D" path="res://assets/characters/T_Hair_1_BaseColor.png" id="3_texture"]
+
+[resource]
+shader = ExtResource("1_shader")
+shader_parameter/base_color = Color(0.23, 0.15, 0.12, 1)
+shader_parameter/albedo_texture = ExtResource("3_texture")

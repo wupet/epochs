@@ -9,7 +9,6 @@ extends Node3D
 var _tuning: FeelTuning = FeelTuning.load_shared()
 var _leg_twist: LegTwist = null
 var _meshes: Array[MeshInstance3D] = []
-var _materials: Array[BaseMaterial3D] = []  # this character's own copies, so fading is its alone
 var _move_weight: float = 0.0
 var _run_weight: float = 0.0
 var _was_stepping: bool = false
@@ -21,11 +20,7 @@ func _ready() -> void:
 	_leg_twist.name = "LegTwist"
 	_skeleton.add_child(_leg_twist)
 	for node: Node in find_children("*", "MeshInstance3D", true, false):
-		var mesh: MeshInstance3D = node as MeshInstance3D
-		var material: BaseMaterial3D = mesh.get_active_material(0).duplicate() as BaseMaterial3D
-		mesh.set_surface_override_material(0, material)
-		_meshes.append(mesh)
-		_materials.append(material)
+		_meshes.append(node as MeshInstance3D)
 
 
 ## Follows the player for one physics tick. `ground_speed` is the speed it really moved at.
@@ -60,13 +55,11 @@ func reset_pose(facing_yaw: float) -> void:
 
 ## Fades the character out: 0 is solid, 1 is hidden. It keeps its shadow either way.
 ## It fades by leaving out more and more pixels. Ordinary see-through blending would show the
-## eyes and face through the back of the head.
+## eyes and face through the back of the head. The fade is a per-mesh value that the body's shader and
+## its outline both read (look/dither_fade.gdshaderinc), so characters can share their materials.
 func set_fade(amount: float) -> void:
-	for material: BaseMaterial3D in _materials:
-		material.transparency = (BaseMaterial3D.TRANSPARENCY_ALPHA_HASH if amount > 0.0
-				else BaseMaterial3D.TRANSPARENCY_DISABLED)
-		material.albedo_color.a = 1.0 - clampf(amount, 0.0, 1.0)
 	for mesh: MeshInstance3D in _meshes:
+		mesh.set_instance_shader_parameter(&"fade", clampf(amount, 0.0, 1.0))
 		mesh.cast_shadow = (GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if amount >= 1.0
 				else GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
 

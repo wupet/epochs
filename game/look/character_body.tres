@@ -1,0 +1,14 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://look/toon.gdshader" id="1_shader"]
+[ext_resource type="Material" path="res://look/outline_character.tres" id="2_outline"]
+[ext_resource type="Texture2D" path="res://assets/characters/T_Superhero_Male_Dark.png" id="3_texture"]
+
+[resource]
+next_pass = ExtResource("2_outline")
+shader = ExtResource("1_shader")
+shader_parameter/shadow_tint = Color(0.12, 0.12, 0.42, 1)
+shader_parameter/albedo_texture = ExtResource("3_texture")
+shader_parameter/flatten = 1.0
+shader_parameter/flat_color = Color(0.70, 0.47, 0.33, 1)
+shader_parameter/flat_reach = 0.25

@@ -1,6 +1,9 @@
 shader_type spatial;
 // Plain floor with a 1 m grid (and a stronger line every 5 m) to help judge speed and distance.
-// Task 5 replaces this with a toon version.
+// Lit in the same three bands as everything else.
+render_mode specular_disabled;
+
+#include "res://look/toon_light.gdshaderinc"
 
 uniform vec3 base_color : source_color = vec3(0.46, 0.47, 0.49);
 uniform vec3 line_color : source_color = vec3(0.34, 0.35, 0.37);
