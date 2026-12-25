@@ -24,7 +24,10 @@ static var _shared: FeelTuning = null
 ## How fast the character turns to face its movement, in degrees per second.
 @export_range(90.0, 2000.0, 10.0, "suffix:°/s") var turn_speed_deg: float = 720.0
 ## The ground speed (m/s) at which the walk animation has fully become the run animation.
-@export_range(0.5, 8.0, 0.1, "suffix:m/s") var walk_run_blend_speed: float = 2.5
+@export_range(0.5, 8.0, 0.1, "suffix:m/s") var walk_run_blend_speed: float = 5.0
+## Seconds for the pose to change fully between standing and moving, so a sudden stop or a sidestep
+## doesn't snap the character from one pose to another.
+@export_range(0.0, 0.5, 0.01, "suffix:s") var anim_blend_time: float = 0.1
 
 @export_group("Sidestep")
 ## How far a sidestep travels, in metres.
@@ -39,6 +42,9 @@ static var _shared: FeelTuning = null
 @export_range(0.0, 0.5, 0.005, "suffix:s") var sidestep_lean_in_time: float = 0.07
 ## Seconds to come back upright once the step ends (overlaps the recovery).
 @export_range(0.0, 1.0, 0.01, "suffix:s") var sidestep_lean_out_time: float = 0.18
+## How far the legs turn to run in the step direction while the chest and head keep facing the way
+## they were. 0 is not at all, 1 is all the way.
+@export_range(0.0, 1.0, 0.05) var sidestep_leg_turn: float = 1.0
 
 @export_group("Camera")
 ## Degrees of camera rotation per pixel of mouse movement.
@@ -51,7 +57,13 @@ static var _shared: FeelTuning = null
 @export_range(0.0, 89.0, 1.0, "suffix:°") var pitch_max_deg: float = 35.0
 ## How quickly the camera pivot catches up with the player, per second. Higher is tighter.
 ## (The camera closes 1 - e^-speed of the gap each second, whatever the frame rate.)
-@export_range(1.0, 40.0, 0.5, "suffix:/s") var camera_follow_speed: float = 12.0
+@export_range(1.0, 40.0, 0.5, "suffix:/s") var camera_follow_speed: float = 25.0
+## Height of the point the camera orbits, in metres above the player's feet. About shoulder height.
+@export_range(0.5, 2.5, 0.05, "suffix:m") var camera_height: float = 1.5
+## The camera's vertical field of view, in degrees.
+@export_range(40.0, 100.0, 1.0, "suffix:°") var camera_fov: float = 70.0
+## The camera's pitch at the start and after F5, in degrees. Negative looks down on the player.
+@export_range(-60.0, 30.0, 1.0, "suffix:°") var camera_start_pitch_deg: float = -14.0
 ## The camera's default distance from the player, in metres.
 @export_range(1.0, 12.0, 0.1, "suffix:m") var camera_distance: float = 4.5
 ## Closest the mouse wheel can bring the camera, in metres.
@@ -60,11 +72,18 @@ static var _shared: FeelTuning = null
 @export_range(3.0, 20.0, 0.1, "suffix:m") var camera_distance_max: float = 8.0
 ## How far one mouse wheel click moves the camera, in metres.
 @export_range(0.1, 2.0, 0.05, "suffix:m") var camera_zoom_step: float = 0.5
+## How quickly the camera glides to a new mouse wheel distance, per second. Higher is snappier.
+@export_range(1.0, 40.0, 0.5, "suffix:/s") var camera_zoom_speed: float = 12.0
 ## How far in front of a wall the camera stops, in metres.
-@export_range(0.0, 1.0, 0.01, "suffix:m") var camera_collision_margin: float = 0.2
+## (No more than 0.3: the camera must fit beside a player who is hugging a wall.)
+@export_range(0.1, 0.3, 0.01, "suffix:m") var camera_collision_margin: float = 0.2
 ## How quickly the camera eases back out after a wall stops pushing it in, per second.
 ## Lower is a slower, softer return.
 @export_range(0.5, 20.0, 0.5, "suffix:/s") var camera_return_speed: float = 3.0
+## When a wall pushes the camera this close to the character (metres), the character starts to fade.
+@export_range(0.3, 3.0, 0.05, "suffix:m") var camera_fade_start: float = 1.1
+## At this distance or closer the character is hidden, so the camera never shows its inside.
+@export_range(0.1, 2.0, 0.05, "suffix:m") var camera_fade_end: float = 0.6
 
 
 ## The one shared tuning object. The first call loads feel.tres into a private copy; every later

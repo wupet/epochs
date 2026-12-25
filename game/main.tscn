@@ -1,7 +1,21 @@
 [gd_scene format=3]
 
-[ext_resource type="PackedScene" path="res://arena/arena.tscn" id="1_arena"]
+[ext_resource type="Script" path="res://main.gd" id="1_main"]
+[ext_resource type="PackedScene" path="res://arena/arena.tscn" id="2_arena"]
+[ext_resource type="PackedScene" path="res://actors/player/player.tscn" id="3_player"]
+[ext_resource type="PackedScene" path="res://camera/camera_rig.tscn" id="4_rig"]
+[ext_resource type="Script" path="res://camera/mouse_capture.gd" id="5_mouse"]
 
 [node name="Main" type="Node3D"]
+script = ExtResource("1_main")
 
-[node name="Arena" parent="." instance=ExtResource("1_arena")]
+[node name="Arena" parent="." instance=ExtResource("2_arena")]
+
+[node name="Player" parent="." instance=ExtResource("3_player")]
+
+[node name="CameraRig" parent="." node_paths=PackedStringArray("target") instance=ExtResource("4_rig")]
+target = NodePath("../Player")
+
+; Last, so it sees input first and can swallow the click that takes the mouse back.
+[node name="MouseCapture" type="Node" parent="."]
+script = ExtResource("5_mouse")

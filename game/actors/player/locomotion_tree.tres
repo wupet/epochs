@@ -1,0 +1,43 @@
+[gd_resource type="AnimationNodeBlendTree" format=3]
+
+[sub_resource type="AnimationNodeTimeScale" id="AnimationNodeTimeScale_lra35"]
+
+[sub_resource type="AnimationNodeBlend2" id="AnimationNodeBlend2_rok5g"]
+sync = true
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_ieb7g"]
+animation = &"Idle"
+
+[sub_resource type="AnimationNodeBlend2" id="AnimationNodeBlend2_tlp2b"]
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_xxxep"]
+animation = &"Jog_Fwd"
+use_custom_timeline = true
+timeline_length = 1.0
+stretch_time_scale = true
+start_offset = 0.0
+loop_mode = 1
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_csfsj"]
+animation = &"Walk"
+use_custom_timeline = true
+timeline_length = 1.0
+stretch_time_scale = true
+start_offset = 0.15
+loop_mode = 1
+
+[resource]
+nodes/output/position = Vector2(450, 50)
+nodes/idle/node = SubResource("AnimationNodeAnimation_ieb7g")
+nodes/idle/position = Vector2(0, 0)
+nodes/walk/node = SubResource("AnimationNodeAnimation_csfsj")
+nodes/walk/position = Vector2(-400, 150)
+nodes/run/node = SubResource("AnimationNodeAnimation_xxxep")
+nodes/run/position = Vector2(-400, 300)
+nodes/gait/node = SubResource("AnimationNodeBlend2_rok5g")
+nodes/gait/position = Vector2(-150, 200)
+nodes/cadence/node = SubResource("AnimationNodeTimeScale_lra35")
+nodes/cadence/position = Vector2(50, 200)
+nodes/move/node = SubResource("AnimationNodeBlend2_tlp2b")
+nodes/move/position = Vector2(250, 50)
+node_connections = [&"output", 0, &"move", &"gait", 0, &"walk", &"gait", 1, &"run", &"cadence", 0, &"gait", &"move", 0, &"idle", &"move", 1, &"cadence"]

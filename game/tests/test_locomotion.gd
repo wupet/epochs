@@ -1,0 +1,98 @@
+extends GutTest
+## The pose maths for the character: which clips to blend, how fast to play them, how to lean and
+## which way to point the legs.
+
+const BLEND_SPEEDS: Array[float] = [0.5, 1.0, 2.5, 5.0, 8.0]
+
+
+## Ground covered per second by the blended clips when played at `cps` cycles per second.
+func _foot_speed(speed: float, blend_speed: float, cps: float) -> float:
+	var g: float = Locomotion.run_weight(speed, blend_speed)
+	var stride: float = lerpf(Locomotion.WALK_STRIDE, Locomotion.RUN_STRIDE, g)
+	return Locomotion.move_weight(speed, blend_speed) * stride * cps
+
+
+func test_standing_still_is_all_idle() -> void:
+	assert_eq(Locomotion.move_weight(0.0, 2.5), 0.0)
+	assert_eq(Locomotion.run_weight(0.0, 2.5), 0.0)
+
+
+func test_walk_becomes_run_exactly_at_the_blend_speed() -> void:
+	for blend: float in BLEND_SPEEDS:
+		assert_almost_eq(Locomotion.run_weight(blend, blend), 1.0, 0.0001)
+		assert_lt(Locomotion.run_weight(blend * 0.9, blend), 1.0)
+		assert_eq(Locomotion.run_weight(blend * 2.0, blend), 1.0)
+		assert_eq(Locomotion.move_weight(blend, blend), 1.0)
+
+
+func test_weights_never_step_as_speed_rises() -> void:
+	for blend: float in BLEND_SPEEDS:
+		var last_move: float = 0.0
+		var last_run: float = 0.0
+		for i: int in range(1, 1201):
+			var speed: float = i * 0.01
+			var move: float = Locomotion.move_weight(speed, blend)
+			var run: float = Locomotion.run_weight(speed, blend)
+			assert_true(move >= last_move and move - last_move < 0.05, "move weight smooth at %s" % speed)
+			assert_true(run >= last_run and run - last_run < 0.05, "run weight smooth at %s" % speed)
+			last_move = move
+			last_run = run
+
+
+func test_playback_rate_makes_the_feet_cover_the_ground_speed() -> void:
+	for blend: float in BLEND_SPEEDS:
+		for speed: float in [0.2, 0.8, 1.5, 2.75, 5.5, 8.25, 10.0]:
+			var cps: float = Locomotion.cycles_per_second(speed, blend)
+			assert_almost_eq(_foot_speed(speed, blend, cps), speed, 0.001, "%s m/s, blend %s" % [speed, blend])
+
+
+func test_standing_still_has_a_finite_playback_rate() -> void:
+	assert_true(is_finite(Locomotion.cycles_per_second(0.0, 2.5)))
+
+
+func test_run_rate_covers_the_ground_with_the_run_clip_alone() -> void:
+	assert_almost_eq(Locomotion.run_cycles_per_second(10.0) * Locomotion.RUN_STRIDE, 10.0, 0.001)
+
+
+func test_lean_tips_the_head_toward_the_lean_whichever_way_the_model_faces() -> void:
+	for lean_angle: float in [0.0, 45.0, 90.0, 200.0]:
+		var toward: Vector3 = Vector3.RIGHT.rotated(Vector3.UP, deg_to_rad(lean_angle))
+		for facing_deg: float in [0.0, 90.0, 180.0, 270.0]:
+			var b: Basis = Locomotion.lean_basis(toward, 16.0) * Basis(Vector3.UP, deg_to_rad(facing_deg))
+			var head: Vector3 = b * Vector3.UP
+			assert_almost_eq(head.dot(toward), sin(deg_to_rad(16.0)), 0.0001)
+			assert_almost_eq(head.y, cos(deg_to_rad(16.0)), 0.0001)
+
+
+func test_lean_scales_with_the_vector_and_is_upright_at_zero() -> void:
+	assert_eq(Locomotion.lean_basis(Vector3.ZERO, 16.0), Basis.IDENTITY)
+	var half: Vector3 = Locomotion.lean_basis(Vector3(0.5, 0, 0), 16.0) * Vector3.UP
+	assert_almost_eq(half.x, sin(deg_to_rad(8.0)), 0.0001)
+
+
+func test_legs_turn_to_the_step_and_run_backwards_for_a_backward_step() -> void:
+	# Yaw 0 faces -Z. x: how far the legs turn (radians, positive = left), y: +1 forwards, -1 backwards.
+	var cases: Array[Array] = [
+		[Vector3.FORWARD, 0.0, 1.0],
+		[Vector3.LEFT, 90.0, 1.0],
+		[Vector3.RIGHT, -90.0, 1.0],
+		[Vector3.BACK, 0.0, -1.0],
+		[Vector3(-1, 0, 1), -45.0, -1.0],
+		[Vector3(1, 0, 1), 45.0, -1.0],
+	]
+	for facing: float in [0.0, 1.0, PI, -2.5]:
+		for c: Array in cases:
+			var dir: Vector3 = (c[0] as Vector3).normalized().rotated(Vector3.UP, facing)
+			var legs: Vector2 = Locomotion.step_legs(dir, facing)
+			assert_almost_eq(rad_to_deg(legs.x), c[1] as float, 0.01, "%s turn" % c[0])
+			assert_eq(legs.y, c[2] as float, "%s play direction" % c[0])
+
+
+func test_exit_velocity_carries_on_only_the_way_that_is_held() -> void:
+	var step: Vector3 = Vector3.RIGHT
+	assert_eq(Locomotion.step_exit_velocity(step, Vector3.ZERO, 5.5), Vector3.ZERO, "nothing held: stop")
+	assert_eq(Locomotion.step_exit_velocity(step, Vector3.RIGHT, 5.5), Vector3.RIGHT * 5.5, "same way: run on")
+	assert_eq(Locomotion.step_exit_velocity(step, Vector3.LEFT, 5.5), Vector3.ZERO, "opposite: start from rest")
+	assert_almost_eq(Locomotion.step_exit_velocity(step, Vector3.BACK, 5.5).length(), 0.0, 0.0001)
+	var diagonal: Vector3 = Vector3(1, 0, 1).normalized()
+	assert_almost_eq(Locomotion.step_exit_velocity(step, diagonal, 5.5).length(), 5.5 * sqrt(0.5), 0.0001)

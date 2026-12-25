@@ -1,0 +1,16 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://camera/camera_rig.gd" id="1_rig"]
+
+[node name="CameraRig" type="Node3D"]
+physics_interpolation_mode = 2
+script = ExtResource("1_rig")
+
+[node name="PitchPivot" type="Node3D" parent="."]
+
+[node name="Arm" type="SpringArm3D" parent="PitchPivot"]
+collision_mask = 1
+
+[node name="Camera" type="Camera3D" parent="PitchPivot/Arm"]
+current = true
+near = 0.03

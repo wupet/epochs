@@ -1,0 +1,92 @@
+class_name Player
+extends CharacterBody3D
+## The player's body: input, walking, sidestepping, gravity. The rules are in game/rules; this
+## moves the capsule by them and tells the model what happened.
+##
+## The capsule never turns. `facing_yaw` is the way the character faces, and the model shows it.
+
+## Multiplies the base move speed. Later set by stats, buffs and slows; for now the F1 panel sets
+## it. F5 leaves it alone.
+var speed_modifier: float = 1.0
+## The camera's yaw in radians. Movement input is relative to it. The camera rig sets it.
+var view_yaw: float = 0.0
+## The way the character faces, in radians about +Y (0 faces -Z).
+var facing_yaw: float = 0.0
+
+@onready var _model: CharacterModel = $Model
+
+var _tuning: FeelTuning = FeelTuning.load_shared()
+var _sidestep: Sidestep = Sidestep.new(_tuning)
+var _sidestep_requested: bool = false
+var _walk_velocity: Vector3 = Vector3.ZERO  # horizontal
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"sidestep"):
+		request_sidestep()
+
+
+func _physics_process(delta: float) -> void:
+	var held: Vector3 = MovementRules.camera_relative_direction(
+			Input.get_vector(&"move_left", &"move_right", &"move_forward", &"move_back"), view_yaw)
+
+	# A sidestep needs a foot on the ground. A press in the air is dropped, not saved up.
+	if _sidestep_requested and is_on_floor():
+		_sidestep.try_start(held, facing_direction())
+	_sidestep_requested = false
+
+	var step_velocity: Vector3 = _sidestep.advance(delta)
+	var horizontal: Vector3 = step_velocity
+	if step_velocity == Vector3.ZERO:
+		horizontal = MovementRules.next_velocity(_walk_velocity, held, _tuning, speed_modifier, delta)
+		facing_yaw = MovementRules.turn_toward(facing_yaw, held, _tuning.turn_speed_deg, delta)
+
+	var fall: float = 0.0 if is_on_floor() else velocity.y + get_gravity().y * delta
+	velocity = Vector3(horizontal.x, fall, horizontal.z)
+	move_and_slide()
+
+	if step_velocity == Vector3.ZERO:
+		_walk_velocity = Vector3(velocity.x, 0.0, velocity.z)
+	else:
+		_walk_velocity = Locomotion.step_exit_velocity(_sidestep.step_direction, held,
+				MovementRules.effective_speed(_tuning.move_speed, speed_modifier))
+	_model.update_motion(ground_speed(), facing_yaw, _sidestep, delta)
+
+
+## Asks for a sidestep on the next physics tick.
+func request_sidestep() -> void:
+	_sidestep_requested = true
+
+
+func is_sidestepping() -> bool:
+	return _sidestep.is_stepping()
+
+
+## The way the character faces, as a unit vector on the ground plane.
+func facing_direction() -> Vector3:
+	return Vector3.FORWARD.rotated(Vector3.UP, facing_yaw)
+
+
+## How fast the player really moved over the ground in the last tick, in m/s. Pushing against a
+## wall is 0.
+func ground_speed() -> float:
+	var real: Vector3 = get_real_velocity()
+	return Vector2(real.x, real.z).length()
+
+
+## Fades the character when the camera is too close to it: 0 is solid, 1 is hidden.
+func set_fade(amount: float) -> void:
+	_model.set_fade(amount)
+
+
+## Puts the player at `start`, facing the way it points, standing still with no sidestep running.
+## Keeps the speed modifier.
+func reset_to(start: Transform3D) -> void:
+	global_position = start.origin
+	facing_yaw = start.basis.get_euler().y
+	velocity = Vector3.ZERO
+	_walk_velocity = Vector3.ZERO
+	_sidestep = Sidestep.new(_tuning)
+	_sidestep_requested = false
+	_model.reset_pose(facing_yaw)
+	reset_physics_interpolation()
