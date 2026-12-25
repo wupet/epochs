@@ -112,7 +112,14 @@ func _notice_tuned_distance() -> void:
 		_zoom_offset = 0.0
 
 
+## What the camera follows: the character as drawn, which eases over steps.
 func _follow_point() -> Vector3:
+	return target.drawn_position() + Vector3.UP * _tuning.camera_height
+
+
+## The same point over the player's body. The body fits where it stands, so this is always clear of
+## walls and ceilings; the drawn character can be a step above or below it.
+func _clear_point() -> Vector3:
 	return target.get_global_transform_interpolated().origin + Vector3.UP * _tuning.camera_height
 
 
@@ -127,7 +134,7 @@ func _place(pivot: Vector3) -> void:
 	_camera.fov = _tuning.camera_fov
 	_sphere.radius = clampf(_tuning.camera_collision_margin, _near_plane_reach(), MAX_ARM_RADIUS)
 	# The pivot trails the player, so round a corner it could cut through the corner. Stop it there.
-	var from: Vector3 = _follow_point()
+	var from: Vector3 = _clear_point()
 	global_position = from + (pivot - from) * _clear_fraction(from, pivot)
 	var hit: float = _cast_arm(_distance - _pulled_in)
 	_pulled_in = maxf(_distance - hit, 0.0)
@@ -161,7 +168,7 @@ func _near_plane_reach() -> float:
 
 
 func _fade_target() -> void:
-	var feet: Vector3 = target.get_global_transform_interpolated().origin
+	var feet: Vector3 = target.drawn_position()
 	var nearest: Vector3 = Geometry3D.get_closest_point_to_segment(
 			_camera.global_position, feet + Vector3.UP * 0.2, feet + Vector3.UP * 1.7)
 	var gap: float = _camera.global_position.distance_to(nearest)

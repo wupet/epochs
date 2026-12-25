@@ -30,12 +30,13 @@ func after_each() -> void:
 	assert_eq(FileAccess.get_file_as_string(REAL_FILE), _real_file_before, "feel.tres is never touched")
 
 
-func _key(keycode: Key, unicode: int = 0) -> void:
+func _key(keycode: Key, unicode: int = 0, location: KeyLocation = KEY_LOCATION_UNSPECIFIED) -> void:
 	for pressed: bool in [true, false]:
 		var event: InputEventKey = InputEventKey.new()
 		event.physical_keycode = keycode
 		event.keycode = keycode
 		event.unicode = unicode
+		event.location = location
 		event.pressed = pressed
 		get_viewport().push_input(event)
 
@@ -308,6 +309,51 @@ func test_a_failed_save_shows_the_error_and_keeps_the_changes() -> void:
 	assert_gt(panel.changed_count(), 0, "still marked as changed")
 
 
+# --- the Keys section ---
+
+func test_a_row_takes_the_next_key_and_it_works_at_once() -> void:
+	await stand(OPEN_FLOOR)
+	panel.open()
+	panel.key_rows.button_for(&"jump").pressed.emit()
+	assert_eq(panel.key_rows.button_for(&"jump").text, KeyRows.WAITING)
+	_key(KEY_F, 102)
+	assert_eq(panel.key_rows.button_for(&"jump").text, "F")
+	await ticks(3)
+	assert_true(player.is_grounded(), "choosing the key is not a jump")
+	_key(KEY_SPACE, 32)
+	await ticks(3)
+	assert_true(player.is_grounded(), "the old key does nothing")
+	_key(KEY_F, 102)
+	await ticks(3)
+	assert_gt(player.vertical_speed(), 0.0, "the new one jumps")
+	KeyBindings.new().use_defaults(false)
+	KeyBindings.new().load_keys()
+	assert_eq(KeyBindings.new().name_of(&"jump"), "F", "and it was saved")
+	panel.key_rows.default_button.pressed.emit()
+	assert_eq(panel.key_rows.button_for(&"jump").text, "Space")
+
+
+func test_a_used_key_is_refused_and_escape_or_a_click_cancels() -> void:
+	_open_in_clear_space()
+	await get_tree().process_frame
+	panel.key_rows.button_for(&"sidestep").pressed.emit()
+	_key(KEY_F1)
+	assert_true(panel.is_open(), "F1 is only refused, it doesn't close the panel")
+	assert_string_contains(panel.key_rows.message(), "F1 is already used")
+	assert_eq(panel.key_rows.button_for(&"sidestep").text, "Left Shift")
+	panel.key_rows.button_for(&"sidestep").pressed.emit()
+	_key(KEY_ESCAPE)
+	assert_true(panel.is_open(), "Esc only cancels the row")
+	assert_eq(panel.key_rows.waiting_for, &"")
+	panel.key_rows.button_for(&"sidestep").pressed.emit()
+	_click_at(GAME_VIEW)
+	assert_eq(panel.key_rows.waiting_for, &"", "a click elsewhere cancels")
+	panel.key_rows.button_for(&"sidestep").pressed.emit()
+	panel.close()
+	assert_eq(panel.key_rows.waiting_for, &"", "so does closing the panel")
+	assert_eq(KeyBindings.new().name_of(&"sidestep"), "Left Shift")
+
+
 # --- keys ---
 
 func test_no_slider_or_button_takes_keyboard_focus() -> void:
@@ -321,7 +367,7 @@ func test_no_slider_or_button_takes_keyboard_focus() -> void:
 	assert_gt(checked, panel.row_count() + 3, "every slider, the modifier slider, both buttons, the list")
 
 
-func test_space_with_the_panel_open_presses_no_button_and_still_sidesteps() -> void:
+func test_space_and_shift_with_the_panel_open_press_no_button_and_still_reach_the_game() -> void:
 	var presses: Array[int] = [0]
 	panel.reset_button.pressed.connect(func() -> void: presses[0] += 1)
 	panel.save_button.pressed.connect(func() -> void: presses[0] += 1)
@@ -333,7 +379,11 @@ func test_space_with_the_panel_open_presses_no_button_and_still_sidesteps() -> v
 	_key(KEY_SPACE, 32)
 	await ticks(3)
 	assert_eq(presses[0], 0, "no button pressed")
-	assert_true(player.is_sidestepping(), "Space reached the game")
+	assert_gt(player.vertical_speed(), 0.0, "Space reached the game")
+	await ticks(40)
+	_key(KEY_SHIFT, 0, KEY_LOCATION_LEFT)
+	await ticks(3)
+	assert_true(player.is_sidestepping(), "and so did Shift")
 	assert_eq(panel.changed_count(), 1, "and nothing was reset or saved")
 
 
@@ -345,13 +395,13 @@ func test_a_number_box_being_typed_in_takes_the_keys_until_enter() -> void:
 	assert_eq(get_viewport().gui_get_focus_owner(), edit)
 	_key(KEY_SPACE, 32)
 	await ticks(3)
-	assert_false(player.is_sidestepping(), "Space went into the number box, not to the game")
+	assert_true(player.is_grounded(), "Space went into the number box, not to the game")
 	_key(KEY_ENTER)
 	assert_null(get_viewport().gui_get_focus_owner(), "Enter gives the keys back")
 	await ticks(30)
 	_key(KEY_SPACE, 32)
 	await ticks(3)
-	assert_true(player.is_sidestepping())
+	assert_gt(player.vertical_speed(), 0.0)
 
 
 func test_a_click_away_gives_the_keys_back() -> void:
@@ -395,7 +445,7 @@ func test_the_wheel_over_the_list_only_scrolls_it() -> void:
 	assert_eq(_snapshot(), before, "no value moved")
 	assert_gt(scroll.scroll_vertical, 0, "the list scrolled")
 	var down: int = scroll.scroll_vertical
-	_wheel_at(panel.row_for("acceleration").slider.get_global_rect().get_center(), -2)
+	_wheel_at(scroll.get_global_rect().get_center(), -2)
 	assert_lt(scroll.scroll_vertical, down, "and scrolls back up")
 	# the modifier slider is above the list, not in it
 	_wheel_at(panel.modifier_slider.get_global_rect().get_center(), 5)

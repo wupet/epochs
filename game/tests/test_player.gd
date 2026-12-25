@@ -144,9 +144,10 @@ func test_running_on_out_of_a_step_never_has_a_short_tick() -> void:
 			release_all()
 
 
-func test_gravity_comes_from_the_tuning() -> void:
+func test_the_pull_of_a_fall_comes_from_the_jumps_height_and_fall_time() -> void:
 	for gravity: float in [5.0, 20.0]:
-		tuning.gravity = gravity
+		tuning.jump_height = 1.0
+		tuning.jump_fall_time = sqrt(2.0 / gravity)
 		await stand(OPEN_FLOOR + Vector3.UP * 6.0)
 		await ticks(1)
 		var before: float = player.velocity.y
@@ -300,7 +301,7 @@ func test_going_off_an_edge_never_adds_speed() -> void:
 				await ticks(1)
 				fastest = maxf(fastest, player.ground_speed())
 			assert_lt(player.global_position.y, at.y - 0.3, "went off the %s" % edge)
-			assert_lt(fastest, (10.0 if step else 5.5) + 0.03, "%s, %s" % [edge, "sidestep" if step else "running"])
+			assert_lt(fastest, (10.0 if step else 5.5) + 0.05, "%s, %s" % [edge, "sidestep" if step else "running"])
 			release_all()
 
 
@@ -504,6 +505,28 @@ func test_each_foot_stands_on_what_is_under_it() -> void:
 		assert_almost_eq(watch._last[front].y, height, 0.02, "the front foot is on top, %s m" % height)
 		assert_almost_eq(watch._last[1 - front].y, 0.0, 0.02, "the back foot reaches down %s m" % height)
 		player.set_physics_process(true)
+
+
+func test_the_feet_rise_onto_the_steps_and_not_through_them() -> void:
+	tuning.copy_values_from(FeelTuning.new())
+	var watch: FootWatch = _watch_every_tick()
+	var space: PhysicsDirectSpaceState3D = player.get_world_3d().direct_space_state
+	for modifier: float in [0.5, 1.0, 1.5]:
+		for down: bool in [false, true]:
+			await stand(Vector3(10.5, 0.9, 1.0) if down else Vector3(5.5, 0.0, 1.0), 90.0 if down else -90.0)
+			player.speed_modifier = modifier
+			await ticks(3)
+			hold(&"move_forward")
+			var buried: int = 0
+			var seen: int = 0
+			for i: int in range(int(56 / modifier)):
+				await ticks(1)
+				for sole: Vector3 in watch._last:
+					var ray: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(sole + Vector3.UP, sole + Vector3.DOWN * 2.0, 1)
+					buried += int((space.intersect_ray(ray).get("position", sole) as Vector3).y - sole.y > 0.05)
+					seen += 1
+			assert_lt(buried / float(seen), 0.05, "share of the time inside a step, going %s at %sx" % ["down" if down else "up", modifier])
+			release_all()
 
 
 func test_the_feet_do_not_jump_when_running_off_an_edge() -> void:

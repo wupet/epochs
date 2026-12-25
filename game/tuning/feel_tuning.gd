@@ -60,9 +60,33 @@ static var _shared: FeelTuning = null
 ## After stopping, a foot further than this from its standing place steps back to it, in metres.
 @export_range(0.0, 0.5, 0.01, "suffix:m") var foot_settle_distance: float = 0.05
 
-@export_group("Falling")
-## How fast a fall speeds up, in m/s per second. 9.8 is real gravity; higher feels heavier.
-@export_range(1.0, 60.0, 0.1, "suffix:m/s²") var gravity: float = 9.8
+@export_group("Jump")
+## How high a jump lifts the feet, in metres. 1.2 clears a 1 m wall and never reaches the 2 m ledge.
+@export_range(0.2, 3.0, 0.05, "suffix:m") var jump_height: float = 1.2
+## Seconds from leaving the ground to the top of the jump. Shorter is snappier.
+@export_range(0.05, 1.0, 0.01, "suffix:s") var jump_rise_time: float = 0.28
+## Seconds from the top back down to where the jump began. Shorter than the rise feels heavier. Any
+## other fall, like running off an edge, speeds up at the same rate.
+@export_range(0.05, 1.0, 0.01, "suffix:s") var jump_fall_time: float = 0.24
+## The fastest a fall gets, in metres per second.
+@export_range(5.0, 60.0, 0.5, "suffix:m/s") var max_fall_speed: float = 25.0
+## How long a jump pressed too early still counts, in seconds: before landing, or during a sidestep.
+@export_range(0.0, 0.5, 0.01, "suffix:s") var jump_buffer_time: float = 0.1
+## How long after running off an edge a jump still counts, in seconds.
+@export_range(0.0, 0.5, 0.01, "suffix:s") var jump_coyote_time: float = 0.1
+## How fast the player speeds up, stops and changes direction in the air, in m/s per second, at
+## modifier 1.0. The top speed in the air is the running speed.
+@export_range(0.0, 200.0, 1.0, "suffix:m/s²") var air_acceleration: float = 40.0
+## A jump that comes this close to getting over an edge, in metres, slides over it.
+@export_range(0.0, 0.3, 0.01, "suffix:m") var jump_edge_help: float = 0.15
+
+@export_group("Stepping up")
+## The highest step the player runs up without jumping, in metres, and the highest drop they run
+## down without falling.
+@export_range(0.0, 0.6, 0.01, "suffix:m") var step_height: float = 0.4
+## Seconds for the drawn character and the camera to catch up when the body goes up or down a step.
+## 0 jumps with it.
+@export_range(0.0, 0.5, 0.01, "suffix:s") var step_smooth_time: float = 0.12
 
 @export_group("Sidestep")
 ## How far a sidestep travels, in metres. A slow shortens it in proportion; a speed boost does not

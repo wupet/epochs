@@ -4,6 +4,7 @@
 [ext_resource type="Material" path="res://look/wall_grey.tres" id="mat_wall"]
 [ext_resource type="Material" path="res://look/pillar_grey.tres" id="mat_pillar"]
 [ext_resource type="Material" path="res://look/ramp_ledge_grey.tres" id="mat_ramp_ledge"]
+[ext_resource type="Script" path="res://arena/rock.gd" id="rock"]
 
 [sub_resource type="Environment" id="env"]
 background_mode = 1
@@ -70,6 +71,60 @@ size = Vector3(5.847608800326175, 0.5, 4)
 
 [sub_resource type="BoxShape3D" id="ramp_shape"]
 size = Vector3(5.847608800326175, 0.5, 4)
+
+; The course, west to east: two steps up to a platform (rises of 0.2, 0.3 and 0.4 m), and across a gap a
+; second platform as high. Every piece stands on the floor.
+[sub_resource type="BoxMesh" id="steplow_mesh"]
+material = ExtResource("mat_ramp_ledge")
+size = Vector3(0.8, 0.2, 3)
+
+[sub_resource type="BoxShape3D" id="steplow_shape"]
+size = Vector3(0.8, 0.2, 3)
+
+[sub_resource type="BoxMesh" id="stepmiddle_mesh"]
+material = ExtResource("mat_ramp_ledge")
+size = Vector3(0.8, 0.5, 3)
+
+[sub_resource type="BoxShape3D" id="stepmiddle_shape"]
+size = Vector3(0.8, 0.5, 3)
+
+[sub_resource type="BoxMesh" id="platformnear_mesh"]
+material = ExtResource("mat_ramp_ledge")
+size = Vector3(3, 0.9, 3)
+
+[sub_resource type="BoxShape3D" id="platformnear_shape"]
+size = Vector3(3, 0.9, 3)
+
+[sub_resource type="BoxMesh" id="platformfar_mesh"]
+material = ExtResource("mat_ramp_ledge")
+size = Vector3(3, 0.9, 3)
+
+[sub_resource type="BoxShape3D" id="platformfar_shape"]
+size = Vector3(3, 0.9, 3)
+
+; A wall to jump: 4 m long, 1 m high, 0.4 m thick, standing free.
+[sub_resource type="BoxMesh" id="lowwall_mesh"]
+material = ExtResource("mat_wall")
+size = Vector3(4, 1, 0.4)
+
+[sub_resource type="BoxShape3D" id="lowwall_shape"]
+size = Vector3(4, 1, 0.4)
+
+; Rocks: irregular convex lumps. rock.gd makes the mesh from these points.
+[sub_resource type="ConvexPolygonShape3D" id="rocka_shape"]
+points = PackedVector3Array(-0.102, -0.110, 0.374, -0.416, -0.110, 0.179, -0.381, -0.110, -0.181, -0.032, -0.110, -0.353, 0.316, -0.110, -0.250, 0.465, -0.110, -0.013, 0.165, -0.110, 0.333, -0.205, 0.110, 0.224, -0.266, 0.090, -0.173, 0.113, 0.075, -0.225, 0.299, 0.100, -0.068, 0.198, 0.097, 0.242)
+
+[sub_resource type="ConvexPolygonShape3D" id="rockb_shape"]
+points = PackedVector3Array(-0.509, -0.160, -0.210, -0.159, -0.160, -0.483, 0.199, -0.160, -0.480, 0.559, -0.160, -0.011, 0.431, -0.160, 0.354, -0.056, -0.160, 0.519, -0.529, -0.160, 0.223, -0.335, 0.160, -0.227, 0.189, 0.115, -0.376, 0.448, 0.145, 0.006, 0.100, 0.143, 0.395, -0.317, 0.118, 0.170)
+
+[sub_resource type="ConvexPolygonShape3D" id="rockc_shape"]
+points = PackedVector3Array(-0.068, -0.190, -0.625, 0.459, -0.190, -0.474, 0.705, -0.190, 0.086, 0.411, -0.190, 0.518, -0.351, -0.190, 0.517, -0.640, -0.190, 0.154, -0.577, -0.190, -0.364, 0.271, 0.190, -0.399, 0.488, 0.140, -0.062, 0.281, 0.169, 0.354, -0.298, 0.135, 0.294, -0.440, 0.156, -0.159)
+
+[sub_resource type="ConvexPolygonShape3D" id="rockd_shape"]
+points = PackedVector3Array(0.180, -0.300, -0.504, 0.586, -0.300, -0.076, 0.374, -0.300, 0.434, 0.018, -0.300, 0.530, -0.464, -0.300, 0.349, -0.474, -0.300, -0.244, -0.274, -0.300, -0.447, 0.284, 0.300, -0.272, 0.306, 0.282, 0.220, -0.096, 0.231, 0.362, -0.414, 0.236, -0.080, -0.117, 0.277, -0.384)
+
+[sub_resource type="ConvexPolygonShape3D" id="rocke_shape"]
+points = PackedVector3Array(0.571, -0.425, -0.462, 0.734, -0.425, 0.091, 0.464, -0.425, 0.461, -0.207, -0.425, 0.577, -0.584, -0.425, 0.363, -0.702, -0.425, -0.190, -0.283, -0.425, -0.548, 0.388, 0.425, -0.257, 0.369, 0.288, 0.265, -0.245, 0.367, 0.369, -0.523, 0.384, -0.029, 0.002, 0.340, -0.509)
 
 [node name="Arena" type="Node3D"]
 
@@ -203,3 +258,100 @@ mesh = SubResource("ramp_mesh")
 
 [node name="Shape" type="CollisionShape3D" parent="Ramp"]
 shape = SubResource("ramp_shape")
+
+; --- Stepping and jumping ---
+
+[node name="StepLow" type="StaticBody3D" parent="." groups=["solid"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.4, 0.1, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="StepLow"]
+mesh = SubResource("steplow_mesh")
+
+[node name="Shape" type="CollisionShape3D" parent="StepLow"]
+shape = SubResource("steplow_shape")
+
+[node name="StepMiddle" type="StaticBody3D" parent="." groups=["solid"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.2, 0.25, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="StepMiddle"]
+mesh = SubResource("stepmiddle_mesh")
+
+[node name="Shape" type="CollisionShape3D" parent="StepMiddle"]
+shape = SubResource("stepmiddle_shape")
+
+[node name="PlatformNear" type="StaticBody3D" parent="." groups=["solid"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.1, 0.45, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="PlatformNear"]
+mesh = SubResource("platformnear_mesh")
+
+[node name="Shape" type="CollisionShape3D" parent="PlatformNear"]
+shape = SubResource("platformnear_shape")
+
+[node name="PlatformFar" type="StaticBody3D" parent="." groups=["solid"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16.2, 0.45, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="PlatformFar"]
+mesh = SubResource("platformfar_mesh")
+
+[node name="Shape" type="CollisionShape3D" parent="PlatformFar"]
+shape = SubResource("platformfar_shape")
+
+[node name="LowWall" type="StaticBody3D" parent="." groups=["solid"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15, 0.5, -9)
+
+[node name="Mesh" type="MeshInstance3D" parent="LowWall"]
+mesh = SubResource("lowwall_mesh")
+
+[node name="Shape" type="CollisionShape3D" parent="LowWall"]
+shape = SubResource("lowwall_shape")
+
+[node name="RockA" type="StaticBody3D" parent="." groups=["solid"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13.2, 0.11, -1.4)
+script = ExtResource("rock")
+material = ExtResource("mat_pillar")
+
+[node name="Mesh" type="MeshInstance3D" parent="RockA"]
+
+[node name="Shape" type="CollisionShape3D" parent="RockA"]
+shape = SubResource("rocka_shape")
+
+[node name="RockB" type="StaticBody3D" parent="." groups=["solid"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15.4, 0.16, -2.2)
+script = ExtResource("rock")
+material = ExtResource("mat_pillar")
+
+[node name="Mesh" type="MeshInstance3D" parent="RockB"]
+
+[node name="Shape" type="CollisionShape3D" parent="RockB"]
+shape = SubResource("rockb_shape")
+
+[node name="RockC" type="StaticBody3D" parent="." groups=["solid"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13.4, 0.19, -4)
+script = ExtResource("rock")
+material = ExtResource("mat_pillar")
+
+[node name="Mesh" type="MeshInstance3D" parent="RockC"]
+
+[node name="Shape" type="CollisionShape3D" parent="RockC"]
+shape = SubResource("rockc_shape")
+
+[node name="RockD" type="StaticBody3D" parent="." groups=["solid"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -17.6, 0.3, -4)
+script = ExtResource("rock")
+material = ExtResource("mat_pillar")
+
+[node name="Mesh" type="MeshInstance3D" parent="RockD"]
+
+[node name="Shape" type="CollisionShape3D" parent="RockD"]
+shape = SubResource("rockd_shape")
+
+[node name="RockE" type="StaticBody3D" parent="." groups=["solid"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15.4, 0.425, -5.4)
+script = ExtResource("rock")
+material = ExtResource("mat_pillar")
+
+[node name="Mesh" type="MeshInstance3D" parent="RockE"]
+
+[node name="Shape" type="CollisionShape3D" parent="RockE"]
+shape = SubResource("rocke_shape")

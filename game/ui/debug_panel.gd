@@ -1,7 +1,8 @@
 class_name DebugPanel
 extends CanvasLayer
 ## The F1 panel: a row for every tuning value, the speed modifier, FPS and the speed the player really
-## moves at, and buttons to put the values back from feel.tres or save them to it.
+## moves at, buttons to put the values back from feel.tres or save them to it, and the keys for jump
+## and sidestep (KeyRows).
 ##
 ## The rows are made from FeelTuning's property list (names, ranges, steps, units, group headings and
 ## doc comments), so a new tuning value appears here with no panel code. Every change goes straight
@@ -9,8 +10,8 @@ extends CanvasLayer
 ##
 ## Keys: F1 opens and closes it. Esc closes it (or, in a number box, gives the keys back first).
 ## Opening releases the mouse; closing captures it again if it was captured before. While it is open
-## the character can still be walked: sliders and buttons take no keyboard focus, so WASD and Space
-## still reach the game. Only a number box that is being typed in takes keys; Enter or a click
+## the character can still be walked: sliders and buttons take no keyboard focus, so WASD, Space
+## and Shift still reach the game. Only a number box that is being typed in takes keys; Enter or a click
 ## anywhere else ends that. A click in the game view while the panel is open does nothing: only F1
 ## or Esc closes the panel, and only then does the mouse come back.
 
@@ -63,6 +64,7 @@ var ui_scale: float = 1.0
 
 var modifier_slider: HSlider = null
 var modifier_spin: SpinBox = null
+var key_rows: KeyRows = null
 
 @onready var panel: PanelContainer = $Panel
 @onready var reset_button: Button = $Panel/Margin/Body/Buttons/ResetButton
@@ -86,6 +88,9 @@ var _pressed_at: Vector2 = NOWHERE  # where the left mouse button went down, whi
 func _ready() -> void:
 	_baseline = FeelTuning.load_file(file_path)
 	_build_modifier_row()
+	_add_heading("Keys")
+	key_rows = KeyRows.new()
+	_rows_box.add_child(key_rows)
 	_build_rows()
 	reset_button.pressed.connect(reset_to_file)
 	save_button.pressed.connect(save_to_file)
@@ -102,7 +107,9 @@ func _exit_tree() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if event.is_action_pressed(&"debug_panel"):
+	if key_rows.take(event):
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed(&"debug_panel"):
 		toggle()
 		get_viewport().set_input_as_handled()
 	elif is_open() and event.is_action_pressed(&"release_mouse"):
@@ -125,6 +132,7 @@ func _input(event: InputEvent) -> void:
 		elif click.pressed:
 			if click.button_index == MOUSE_BUTTON_LEFT:
 				_pressed_at = click.position
+			key_rows.stop_waiting()  # (before the click reaches a button, which may start it again)
 			# A click anywhere but the number box being typed in ends the typing. (Not the wheel.)
 			if typing != null and click.button_index <= MOUSE_BUTTON_MIDDLE \
 					and not _screen_rect(typing).has_point(click.position):
@@ -181,6 +189,7 @@ func close() -> void:
 	var typing: LineEdit = _focused_line_edit()
 	if typing != null:
 		typing.release_focus()
+	key_rows.stop_waiting()
 	panel.hide()
 	set_process(false)
 	if mouse != null:

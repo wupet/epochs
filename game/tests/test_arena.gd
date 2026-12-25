@@ -59,7 +59,7 @@ func test_the_expected_pieces_are_there() -> void:
 	for body: StaticBody3D in solids:
 		names.append(String(body.name))
 	for expected: String in ["Floor", "WallNorth", "WallSouth", "WallEast", "WallWest",
-			"InnerWall", "Ramp", "Ledge"]:
+			"InnerWall", "Ramp", "Ledge", "StepLow", "StepMiddle", "PlatformNear", "PlatformFar", "LowWall"]:
 		assert_true(names.has(expected), "solid exists: %s" % expected)
 	var pillars: int = 0
 	for solid_name: String in names:
@@ -72,6 +72,8 @@ func test_every_solid_has_a_collision_box_matching_its_mesh() -> void:
 	var solids: Array[StaticBody3D] = _solids()
 	assert_gt(solids.size(), 0, "there are solids")
 	for body: StaticBody3D in solids:
+		if body is Rock:
+			continue
 		var label: String = String(body.name)
 		assert_eq(body.collision_layer, WORLD_LAYER, "%s is on the world layer" % label)
 		var meshes: Array[Node] = body.find_children("*", "MeshInstance3D", false, false)
@@ -93,6 +95,50 @@ func test_every_solid_has_a_collision_box_matching_its_mesh() -> void:
 		assert_true(mesh_node.transform.is_equal_approx(shape_node.transform),
 				"%s: collision box sits where the mesh does" % label)
 		assert_not_null(box_mesh.material, "%s mesh has a shared material" % label)
+
+
+func test_the_rocks_are_drawn_as_they_collide_and_some_need_a_jump() -> void:
+	var low: int = 0
+	var high: int = 0
+	for body: StaticBody3D in _solids():
+		if not body is Rock:
+			continue
+		assert_eq(body.collision_layer, WORLD_LAYER, "%s is on the world layer" % body.name)
+		var points: PackedVector3Array = ((body.get_node("Shape") as CollisionShape3D).shape as ConvexPolygonShape3D).points
+		var drawn: AABB = (body.get_node("Mesh") as MeshInstance3D).mesh.get_aabb()
+		var solid: AABB = AABB(points[0], Vector3.ZERO)
+		for point: Vector3 in points:
+			solid = solid.expand(point)
+		assert_true(drawn.is_equal_approx(solid), "%s: mesh and collision cover the same space" % body.name)
+		assert_almost_eq(body.position.y + solid.position.y, 0.0, SIZE_TOLERANCE, "%s stands on the floor" % body.name)
+		low += int(solid.size.y < 0.4)
+		high += int(solid.size.y > 0.45 and solid.size.y < 1.0)
+	assert_eq(low, 3, "rocks to run over")
+	assert_eq(high, 2, "rocks to jump over")
+
+
+func test_a_rocks_mesh_is_closed_and_faces_outwards() -> void:
+	var corners: PackedVector3Array = PackedVector3Array([Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1),
+			Vector3(0, 0, -1), Vector3(0, 1, 0), Vector3(0, -1, 0)])
+	var arrays: Array = Rock.hull_mesh(corners).surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL] as PackedVector3Array
+	assert_eq(vertices.size(), 24, "an octahedron has eight triangles")
+	for i: int in range(0, vertices.size(), 3):
+		var middle: Vector3 = (vertices[i] + vertices[i + 1] + vertices[i + 2]) / 3.0
+		assert_gt(normals[i].dot(middle), 0.0, "the normal points out")
+		assert_gt(Plane(vertices[i], vertices[i + 1], vertices[i + 2]).normal.dot(middle), 0.0, "and so does the front")
+
+
+func test_the_steps_rise_by_what_can_be_stepped_up() -> void:
+	var heights: Array[float] = [0.0]
+	for x: float in [7.4, 8.2, 10.1]:
+		heights.append(_ground_height(x, 0.0))
+	for i: int in range(3):
+		assert_between(heights[i + 1] - heights[i], 0.19, 0.401, "rise %d" % (i + 1))
+	assert_almost_eq(_ground_height(16.2, 0.0), heights[3], SIZE_TOLERANCE, "the far platform is as high")
+	assert_almost_eq(_ground_height(13.15, 0.0), 0.0, SIZE_TOLERANCE, "with a gap between")
+	assert_almost_eq(_ground_height(-15.0, -9.0), 1.0, SIZE_TOLERANCE, "the low wall")
 
 
 func test_player_start_is_inside_the_walls_on_the_floor_and_faces_the_middle() -> void:

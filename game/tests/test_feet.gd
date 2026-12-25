@@ -170,3 +170,12 @@ func test_falling_does_not_drag_the_feet_and_a_slope_does_not_lag() -> void:
 		var at: Vector3 = Vector3(i * 0.1, 0, 0)
 		ground.look(at, at + Vector3.UP * i * 0.05, at + Vector3.UP * i * 0.05, Vector3(-1, 2, 0).normalized(), true, TICK)
 		assert_almost_eq(ground.height_at(at), i * 0.05, 0.0001, "on the slope at once")
+
+
+func test_only_a_higher_level_floor_ahead_is_a_step_up() -> void:
+	var slope: Vector3 = Vector3(0.0, cos(deg_to_rad(20.0)), sin(deg_to_rad(20.0)))
+	assert_true(FootGround.is_step_up(Vector3.ZERO, Vector3.UP, Vector3(0.5, 0.2, 0), Vector3.UP))
+	assert_false(FootGround.is_step_up(Vector3.ZERO, Vector3.UP, Vector3(0.5, 0, 0), Vector3.UP), "level")
+	assert_false(FootGround.is_step_up(Vector3.ZERO, Vector3.UP, Vector3(0.5, -0.2, 0), Vector3.UP), "down")
+	assert_false(FootGround.is_step_up(Vector3.ZERO, slope, Vector3(0, 0.2, -0.5), slope), "further up a ramp")
+	assert_false(FootGround.is_step_up(Vector3.ZERO, Vector3.UP, Vector3(0, 0.2, -0.5), slope), "onto a ramp")

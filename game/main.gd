@@ -11,6 +11,7 @@ var _reset_requested: bool = false
 
 
 func _ready() -> void:
+	KeyBindings.new().load_keys()
 	_mouse.captured_changed.connect(_on_mouse_captured_changed)
 	_on_mouse_captured_changed(_mouse.captured)
 	reset_arena()

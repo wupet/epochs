@@ -47,6 +47,12 @@ func height_at(at: Vector3) -> float:
 	return _plane_height(at) + _behind
 
 
+## Whether the ground at `next` is a step up from the ground at `here`: a level floor higher up, and
+## not just further along a slope.
+static func is_step_up(here: Vector3, here_normal: Vector3, next: Vector3, next_normal: Vector3) -> bool:
+	return next.y > here.y + 0.01 and here_normal.y > 0.99 and next_normal.y > 0.99
+
+
 ## Forgets the last surface, for a player who has been moved.
 func reset() -> void:
 	found = false

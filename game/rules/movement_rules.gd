@@ -47,8 +47,8 @@ static func camera_relative_direction(input: Vector2, camera_yaw: float) -> Vect
 ##     the modifier's top speed.
 ##   - Slowing down (no input, or a target below the current speed) uses the deceleration;
 ##     everything else uses the acceleration. `turning` (0 to 1, from turn_share) blends either
-##     one into the turn acceleration.
-static func next_velocity(current: Vector3, direction: Vector3, tuning: FeelTuning, modifier: float, delta: float, turning: float = 0.0) -> Vector3:
+##     one into the turn acceleration. With `in_air` the air acceleration does all of it.
+static func next_velocity(current: Vector3, direction: Vector3, tuning: FeelTuning, modifier: float, delta: float, turning: float = 0.0, in_air: bool = false) -> Vector3:
 	var flat: Vector3 = Vector3(current.x, 0.0, current.z)
 	var m: float = maxf(modifier, 0.0)
 	var top_speed: float = effective_speed(tuning.move_speed, m)
@@ -57,6 +57,8 @@ static func next_velocity(current: Vector3, direction: Vector3, tuning: FeelTuni
 	var slowing: bool = target.length() < speed - EPSILON
 	var rate: float = tuning.deceleration if slowing else tuning.acceleration
 	rate = lerpf(rate, tuning.turn_acceleration, clampf(turning, 0.0, 1.0))
+	if in_air:
+		rate = tuning.air_acceleration
 	var scale: float = m
 	if speed > top_speed + EPSILON:
 		scale = maxf(m, maxf(1.0, speed / maxf(tuning.move_speed, EPSILON)))

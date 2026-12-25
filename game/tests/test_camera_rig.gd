@@ -41,10 +41,15 @@ func _near_plane_corners() -> Array[Vector3]:
 func _is_inside_a_solid(point: Vector3) -> bool:
 	for node: Node in get_tree().get_nodes_in_group("solid"):
 		var shape: CollisionShape3D = node.get_node("Shape") as CollisionShape3D
+		if not shape.shape is BoxShape3D:
+			continue
 		var local: Vector3 = shape.global_transform.affine_inverse() * point
 		if AABB((shape.shape as BoxShape3D).size * -0.5, (shape.shape as BoxShape3D).size).has_point(local):
 			return true
-	return false
+	var here: PhysicsPointQueryParameters3D = PhysicsPointQueryParameters3D.new()  # the rocks
+	here.position = point
+	here.collision_mask = 1
+	return not player.get_world_3d().direct_space_state.intersect_point(here, 1).is_empty()
 
 
 ## Notes a problem if the near plane is inside a solid, or a solid is between it and the player.
@@ -86,6 +91,9 @@ func _spots() -> Dictionary[String, Vector3]:
 		"ramp, high side": Vector3(9.5, tan(deg_to_rad(20.0)) * (9.5 - 4.505) + 0.03, -8.1),
 		"beside the ramp": Vector3(7.25, 0, -8 + GAP),
 		"open floor": OPEN_FLOOR,
+		"between the platforms": Vector3(13.15, 0, 0), "on a step": Vector3(7.4, 0.2, 0),
+		"on the platform's edge": Vector3(11.5, 0.9, 0), "low wall": Vector3(-15, 0, -8.8 + GAP),
+		"beside a high rock": Vector3(-15.4, 0, -4.35),
 	}
 	for pillar: String in ["PillarFar", "PillarCentre", "PillarPair1", "PillarPair2", "PillarByWall"]:
 		var at: Vector3 = (main.get_node("Arena/" + pillar) as Node3D).global_position * Vector3(1, 0, 1)
@@ -139,6 +147,9 @@ func _tour() -> void:
 		"into the south wall": Vector4(0.0, 0.0, 17.5, 180.0),
 		"into the inner wall": Vector4(-3.0, 0.0, -1.0, 0.0),
 		"round the inner wall's end": Vector4(2.0 + GAP, 0.0, -1.0, 0.0),
+		"up the steps": Vector4(6.0, 0.0, 1.0, -90.0),
+		"down the steps": Vector4(10.0, 0.9, -1.0, 90.0),
+		"over the rocks": Vector4(-13.3, 0.0, 0.5, 0.0),
 	}
 	for leg: String in legs:
 		_where = leg

@@ -31,6 +31,7 @@ func before_each() -> void:
 	tuning.sidestep_recovery_speed = 0.4
 	Engine.physics_ticks_per_second = _normal_ticks * FAST
 	Engine.time_scale = FAST
+	KeyBindings.file_path = "user://test_keys.cfg"  # never the player's own keys
 	main = (load("res://main.tscn") as PackedScene).instantiate() as Main
 	add_child_autofree(main)
 	player = main.get_node("Player") as Player
@@ -45,6 +46,9 @@ func after_each() -> void:
 	Engine.physics_ticks_per_second = _normal_ticks
 	Engine.time_scale = 1.0
 	FeelTuning.restore_shared_from_disk()
+	KeyBindings.new().use_defaults(false)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(KeyBindings.file_path))
+	KeyBindings.file_path = KeyBindings.PLAYERS_FILE
 
 
 ## Waits for `count` physics ticks to finish.

@@ -21,6 +21,8 @@ var grounded: bool = false
 var moving: float = 0.0
 ## Whether the player stands still.
 var still: bool = true
+## How fast the player moves over the ground, and which way.
+var velocity: Vector3 = Vector3.ZERO
 ## The node whose origin is at the player's feet.
 var body: Node3D = null
 
@@ -95,7 +97,9 @@ func _process_modification_with_delta(delta: float) -> void:
 		var may_step: bool = _locks[1 - i].state != FootLock.State.STEPPING
 		var move: Vector3 = _locks[i].update(soles[i][1], heights[i] - sink, grounded and _grounds[i].found, still, may_step, delta)
 		var ball: Vector3 = soles[i][1] + move
-		_look_down(_grounds[i], ball, floor_point, delta)
+		# A foot in the air starts to rise before it gets to a step, or it would go through its side.
+		var ahead: Vector3 = Vector3.ZERO if _locks[i].state == FootLock.State.PLANTED else velocity * _tuning.foot_step_time
+		_look_down(_grounds[i], ball, ahead, floor_point, delta)
 		# The clip's floor is level with the player. Move the foot by as much as its own ground is
 		# higher or lower, and then lift any part of the sole that would be in that ground.
 		var ground: float = _grounds[i].height_at(ball) - floor_point.y
@@ -126,19 +130,27 @@ func _process_modification_with_delta(delta: float) -> void:
 		_put_foot(skeleton, _legs[i], ankles[i])
 
 
-## Finds the ground under a foot at `at` with a ray straight down, from as high as the foot can step.
-func _look_down(ground: FootGround, at: Vector3, floor_point: Vector3, delta: float) -> void:
+## Finds the ground under a foot at `at`, or the top of a step that it gets to within `ahead`.
+func _look_down(ground: FootGround, at: Vector3, ahead: Vector3, floor_point: Vector3, delta: float) -> void:
 	var hit: Vector3 = Vector3.INF
 	var normal: Vector3 = Vector3.UP
 	if grounded:
-		var ray: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(
-				Vector3(at.x, floor_point.y + _tuning.foot_ground_reach, at.z),
-				Vector3(at.x, floor_point.y - _tuning.foot_ground_reach, at.z), GROUND_LAYER)
-		var found: Dictionary = body.get_world_3d().direct_space_state.intersect_ray(ray)
+		var found: Dictionary = _ray_down(at, floor_point.y)
 		if not found.is_empty():
 			hit = found["position"] as Vector3
 			normal = found["normal"] as Vector3
+			if ahead.length() > 0.01:
+				var next: Dictionary = _ray_down(at + ahead, floor_point.y)
+				if FootGround.is_step_up(hit, normal, next.get("position", hit) as Vector3, next.get("normal", normal) as Vector3):
+					hit.y = (next["position"] as Vector3).y
 	ground.look(at, floor_point, hit, normal, grounded, delta)
+
+
+## What a ray straight down at `at` hits, as far above and below `level` as the feet reach.
+func _ray_down(at: Vector3, level: float) -> Dictionary:
+	return body.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(
+			Vector3(at.x, level + _tuning.foot_ground_reach, at.z),
+			Vector3(at.x, level - _tuning.foot_ground_reach, at.z), GROUND_LAYER))
 
 
 ## Puts a foot at `target` (in the skeleton's space) by bending its leg.

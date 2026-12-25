@@ -33,8 +33,9 @@ func _ready() -> void:
 
 
 ## Follows the player for one physics tick. `ground_speed` is the speed it really moved at, and
-## `grounded` whether it stands on something.
-func update_motion(ground_speed: float, facing_yaw: float, sidestep: Sidestep, grounded: bool) -> void:
+## `grounded` whether it stands on something. It is drawn `height` metres above the body.
+func update_motion(ground_speed: float, facing_yaw: float, sidestep: Sidestep, grounded: bool, height: float = 0.0) -> void:
+	position.y = height
 	var lean: Vector3 = sidestep.lean_vector()
 	basis = Locomotion.lean_basis(lean, _tuning.sidestep_lean_deg) * Basis(Vector3.UP, facing_yaw)
 
@@ -48,12 +49,15 @@ func update_motion(ground_speed: float, facing_yaw: float, sidestep: Sidestep, g
 	var blend: float = _tuning.walk_run_blend_speed
 	_speed = ground_speed
 	_stepping = stepping
-	_wanted_move = 1.0 if stepping else Locomotion.move_weight(ground_speed, blend)
-	_wanted_run = 1.0 if stepping else Locomotion.run_weight(ground_speed, blend)
+	# In the air the legs hold still in the stride they were in. (Until there are jump clips.)
+	var striding: bool = stepping or not grounded
+	_wanted_move = 1.0 if striding else Locomotion.move_weight(ground_speed, blend)
+	_wanted_run = 1.0 if striding else Locomotion.run_weight(ground_speed, blend)
 	if _move_weight == 0.0 and _wanted_move > 0.0 and not stepping:
 		_tree.set(&"parameters/phase/seek_request", Locomotion.START_PHASE)
 
 	_feet.grounded = grounded
+	_feet.velocity = ground_speed * (sidestep.step_direction if stepping else Vector3.FORWARD.rotated(Vector3.UP, facing_yaw))
 	_feet.still = ground_speed < MovementRules.EPSILON and not stepping
 
 
@@ -71,8 +75,10 @@ func ease_pose(delta: float) -> void:
 	var cycles: float = Locomotion.cycles_per_second(_speed, _tuning.walk_run_blend_speed, run)
 	if _stepping:
 		cycles = Locomotion.run_cycles_per_second(_speed) * _step_legs.y
-	elif _feet.grounded:  # with no floor to come back to there is no flight to shorten
+	elif _feet.grounded:
 		cycles *= Locomotion.air_rate(cycle_phase(), run, _tuning.run_air_speedup)
+	else:
+		cycles = 0.0
 	_apply_pose(move, run, cycles)
 	_feet.moving = move
 
@@ -85,6 +91,7 @@ func cycle_phase() -> float:
 ## Stands still, upright, facing `facing_yaw`, with no blending from the pose before.
 func reset_pose(facing_yaw: float) -> void:
 	basis = Basis(Vector3.UP, facing_yaw)
+	position.y = 0.0
 	_leg_twist.angle = 0.0
 	_was_stepping = false
 	_stepping = false
