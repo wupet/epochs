@@ -1,5 +1,7 @@
 # Design summary
 
+> **Out of date: the stack and genre changed on 2026-12-24.** Epochs is now a third-person 3D desktop game in Godot, single-player first with optional co-op. It is no longer a browser MMO, and the grid-and-tick combat is superseded. The design doc in Claude Docs holds the current decisions. This file is kept as a pointer and may disagree with it; where it does, the design doc wins.
+
 A short version of the design, focused on what affects code. The full design lives in Peter's design doc on claude.ai.
 
 ## The game in one paragraph
